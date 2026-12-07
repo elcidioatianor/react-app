@@ -22,7 +22,7 @@ module.exports = {
   "use_env_variable": false,
   "development": {
     "username": process.env.DB_USERNAME || "root",
-    "password": process.env.DB_PASSWORD || "fdsms@2025",
+    "password": process.env.DB_PASSWORD,
     "database": process.env.DEV_DATABASE || "dubaning_db",
     "host": process.env.DB_HOST,
     "dialect": process.env.DB_DIALECT || 'sqlite',
