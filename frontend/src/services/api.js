@@ -1,85 +1,98 @@
-//import { useNavigate } from 'react-router-dom';
 import { XHR } from './xhr';
 import { errors } from './errors';
-// 1 - Criar serviço de API
 
-// Criar instância global do cliente
+// Cliente HTTP global. O access token vive apenas em memória; o refresh token é um cookie httpOnly.
 const baseURL = import.meta.env.VITE_API_URL;
 const xhr = new XHR(baseURL);
 let accessToken = null;
+let refreshing = null; // pedido de refresh em curso (partilhado entre pedidos concorrentes)
 
-//Evitar loop: refresh lock
-// Configurar opções padrão
-xhr.defaultOptions.timeout = 15000; // 30 segundos
+xhr.defaultOptions.timeout = 15000;
 
-// Interceptor para adicionar token automaticamente
-xhr.transformRequest(async config => {
-    //REQUEST LOGGER
-    const csrfCookie = document.cookie
-        .split('; ')
-        .find(cookie => cookie.startsWith('csrfToken='));
+export const setAccessToken = (token) => {
+    accessToken = token || null;
+};
 
-    if (csrfCookie) {
-        config.headers['X-CSRF-Token'] = csrfCookie.split('=')[1];
-    }
+function csrfToken() {
+    const c = document.cookie.split('; ').find((cookie) => cookie.startsWith('csrfToken='));
+    return c ? c.split('=')[1] : null;
+}
 
-    if (accessToken) {
-        config.headers = config.headers || {};
-        config.headers['Authorization'] = `Bearer ${accessToken}`;
-    } else {
-        console.warn('XHR: No access token');
-    }
-
+xhr.transformRequest(async (config) => {
+    config.headers = config.headers || {};
+    const csrf = csrfToken();
+    if (csrf) config.headers['X-CSRF-Token'] = csrf;
+    if (accessToken) config.headers['Authorization'] = `Bearer ${accessToken}`;
     return config;
 });
 
-xhr.transformResponse(async res => {
-    //add next()
+xhr.transformResponse(async (res) => {
     try {
-        let { accessToken: newToken } = res.json(); //CAPTURE NEW ACCESS TOKEN HERE
+        const { accessToken: newToken } = res.json() || {};
         if (newToken) accessToken = newToken;
     } catch {
-        return res;
+        // resposta sem JSON
     }
-
     return res;
 });
 
-// Interceptor para refresh token
-xhr.interceptError(async (error, config) => {
-    //TODO: HANDLE REFRESH QUEUE
-    //Refresh token é httpOnly, portanto, sem acesso JS
-    if (error.status === 401 && error.code === errors.EACCESS_EXPIRED) {
-        //Tentar refresh (se o refresh existir no cookie, será enviado pelo browser
-        //const refreshToken = getRefreshToken();
-        //if (!refreshToken) throw error;
-        console.log('Refreshing access token');
-            // Solicitar novo access token
-            const response = await xhr.post('/auth/refresh', {});
-            //const refreshToken = getRefresh();
-            ({ accessToken } = response.json());
-            
-            if (accessToken) {
-                try {
-                    let res = await xhr.request(config.url, config);
-                    //throw error
+async function refreshSession() {
+    if (!refreshing) {
+        refreshing = xhr
+            .post('/auth/refresh', {}, { _isRefresh: true })
+            .then((res) => {
+                accessToken = res.json().accessToken;
+                return accessToken;
+            })
+            .finally(() => {
+                refreshing = null;
+            });
+    }
+    return refreshing;
+}
 
-                    return res;
-                } catch (err) {
-                    console.error(err);
-                }
-            } else {
-                console.error('Erro ao obter novo token');
-                throw error;
-            }
-        //SEM REFRESH TOKEN, MANIPULAR ERRO ORIGINAL
-    } else if (error.status === 403) {
-        //TODO: VER ESTE ERRO E LIDAR COM ELE DE FORMA ESPECÍFICA
-        //navigate("/access-denied"); //usar Navigate()
-    } else { //REDIRECIONAR ERRO
+// Access token expirado → renova a sessão uma vez e repete o pedido original
+xhr.interceptError(async (error, config) => {
+    // Primeiro pedido sem cookie CSRF: a resposta 403 já traz o cookie → repetir uma vez
+    if (error.status === 403 && error.response?.message === 'Token CSRF inválido' && !config._csrfRetried) {
+        return xhr.request(config.url, { ...config, _csrfRetried: true });
+    }
+    const expired = error.status === 401 && error.code === errors.EACCESS_EXPIRED;
+    if (!expired || config._isRefresh || config._retried) throw error;
+
+    try {
+        await refreshSession();
+    } catch {
+        accessToken = null;
+        window.dispatchEvent(new Event('auth:expired'));
         throw error;
-    }   
+    }
+    return xhr.request(config.url, { ...config, _retried: true });
 });
 
+/** Mensagem de erro legível a partir de um erro do cliente HTTP. */
+export function errorMessage(err, fallback = 'Ocorreu um erro. Tente novamente.') {
+    if (!err) return fallback;
+    if (err.status === 0) return 'Sem ligação ao servidor. Verifique a internet.';
+    if (err.status === 429) return err.response?.message || 'Demasiadas tentativas. Aguarde um pouco.';
+    return err.response?.message || fallback;
+}
+
 export { xhr };
-//2 - Criar context de autenticação > ../context/authContext.js
+
+const json = (res) => {
+    try {
+        return res.json();
+    } catch {
+        return null;
+    }
+};
+
+/** Atalhos que devolvem directamente o JSON da resposta. */
+export const http = {
+    get: (path) => xhr.get(path).then(json),
+    post: (path, body = {}) => xhr.post(path, body).then(json),
+    put: (path, body = {}) => xhr.put(path, body).then(json),
+    patch: (path, body = {}) => xhr.patch(path, body).then(json),
+    del: (path) => xhr.delete(path).then(json),
+};

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CATEGORIES, PROVINCES } from "../../constants/catalog";
 import { useNavigate } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
 import { useNotification } from "../../contexts/NotificationContext";
@@ -12,7 +13,7 @@ export function StoreOnboarding() {
     const [step, setStep] = useState(1);
     const [formData, setFormData] = useState({
         name: "",
-        category: "Tecnologia",
+        category: CATEGORIES[0].name,
         type: "individual",
         description: "",
         city: "Maputo",
@@ -103,7 +104,7 @@ export function StoreOnboarding() {
                                                     <Col md={6} className="mb-3 mb-md-0">
                                                         <Form.Label className="small fw-bold text-muted">Categoria</Form.Label>
                                                         <Form.Select size="lg" className="bg-light border-0" name="category" value={formData.category} onChange={handleChange}>
-                                                            <option>Tecnologia</option><option>Moda</option><option>Serviços</option>
+                                                            {CATEGORIES.map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}
                                                         </Form.Select>
                                                     </Col>
                                                     <Col md={6}>
@@ -121,7 +122,7 @@ export function StoreOnboarding() {
                                                     <Col md={6}>
                                                         <Form.Label className="small fw-bold text-muted">Província</Form.Label>
                                                         <Form.Select size="lg" className="bg-light border-0" name="province" value={formData.province} onChange={handleChange}>
-                                                            <option>Maputo Cidade</option><option>Maputo Província</option><option>Gaza</option>
+                                                            {PROVINCES.map((p) => <option key={p}>{p}</option>)}
                                                         </Form.Select>
                                                     </Col>
                                                 </Row>

@@ -1,84 +1,89 @@
-import React from 'react';
-import { Link } from 'react-router-dom';
-import { Facebook, Instagram, Twitter, Linkedin } from './Svg';
+import { Link } from "react-router-dom";
+import { CATEGORIES } from "../constants/catalog";
 
 export function Footer() {
     return (
-        <footer className="bg-dark text-white pt-5 pb-3">
-            <div className="container-fluid container-xl">
+        <footer className="dz-footer mt-5">
+            <div className="container py-5">
                 <div className="row g-4">
-                    {/* Brand & Social */}
                     <div className="col-lg-3 col-md-6">
-                        <h4 className="fw-bolder mb-4">
-                            <span style={{ color: '#ff4e00' }}>DUBA</span>
-                            <span style={{ color: '#fff' }}>NING</span>
-                        </h4>
-                        <p className="text-white-50 small">
-                            O marketplace pensado para Moçambique. Simples, seguro e rápido.
+                        <Link to="/" className="dz-logo d-inline-block mb-3" aria-label="DUBANING">
+                            <span>DUBA</span><span style={{ color: "#fff" }}>NING</span>
+                        </Link>
+                        <p className="small mb-3" style={{ color: "#94A3B8" }}>
+                            O marketplace de Moçambique. Compre e venda com segurança, pague com carteira móvel e receba em casa.
                         </p>
-                        <div className="d-flex gap-3 mt-4">
-                            <Link to="#" className="text-white-50"><Facebook width="20" height="20" /></Link>
-                            <Link to="#" className="text-white-50"><Instagram width="20" height="20" /></Link>
-                            <Link to="#" className="text-white-50"><Twitter width="20" height="20" /></Link>
-                            <Link to="#" className="text-white-50"><Linkedin width="20" height="20" /></Link>
+                        <div className="d-flex gap-3 fs-5">
+                            <a href="https://facebook.com" target="_blank" rel="noreferrer" aria-label="Facebook"><i className="bi bi-facebook"></i></a>
+                            <a href="https://instagram.com" target="_blank" rel="noreferrer" aria-label="Instagram"><i className="bi bi-instagram"></i></a>
+                            <a href="https://wa.me/" target="_blank" rel="noreferrer" aria-label="WhatsApp"><i className="bi bi-whatsapp"></i></a>
+                            <a href="https://linkedin.com" target="_blank" rel="noreferrer" aria-label="LinkedIn"><i className="bi bi-linkedin"></i></a>
                         </div>
                     </div>
 
-                    {/* Links Compradores */}
-                    <div className="col-lg-2 col-md-6">
-                        <h6 className="fw-bold mb-4">Para Compradores</h6>
-                        <ul className="list-unstyled small text-white-50">
-                            <li className="mb-2"><Link to="/how-to-buy" className="text-decoration-none text-white-50">Como comprar</Link></li>
-                            <li className="mb-2"><Link to="/payments" className="text-decoration-none text-white-50">Pagamentos</Link></li>
-                            <li className="mb-2"><Link to="/shipping" className="text-decoration-none text-white-50">Entregas</Link></li>
-                            <li className="mb-2"><Link to="/reviews" className="text-decoration-none text-white-50">Avaliações</Link></li>
+                    <div className="col-lg-2 col-md-3 col-6">
+                        <h6>Comprar</h6>
+                        <ul className="list-unstyled d-grid gap-2">
+                            <li><Link to="/how-to-buy">Como comprar</Link></li>
+                            <li><Link to="/payments">Pagamentos</Link></li>
+                            <li><Link to="/shipping">Entregas</Link></li>
+                            <li><Link to="/buyer-protection">Proteção do Comprador</Link></li>
+                            <li><Link to="/search?deals=1&sort=discount">Ofertas</Link></li>
                         </ul>
                     </div>
 
-                    {/* Links Vendedores */}
-                    <div className="col-lg-2 col-md-6">
-                        <h6 className="fw-bold mb-4">Para Vendedores</h6>
-                        <ul className="list-unstyled small text-white-50">
-                            <li className="mb-2"><Link to="/register?role=seller" className="text-decoration-none text-white-50">Vender na DUBANING</Link></li>
-                            <li className="mb-2"><Link to="/seller-center" className="text-decoration-none text-white-50">Centro do Vendedor</Link></li>
-                            <li className="mb-2"><Link to="/fees" className="text-decoration-none text-white-50">Taxas & Comissões</Link></li>
-                            <li className="mb-2"><Link to="/documents" className="text-decoration-none text-white-50">Documentos Comerciais</Link></li>
+                    <div className="col-lg-2 col-md-3 col-6">
+                        <h6>Vender</h6>
+                        <ul className="list-unstyled d-grid gap-2">
+                            <li><Link to="/sell">Vender na DUBANING</Link></li>
+                            <li><Link to="/seller/dashboard">Centro do Vendedor</Link></li>
+                            <li><Link to="/partners/logistics">Parceiros de entrega</Link></li>
+                            <li><Link to="/fees">Taxas & Comissões</Link></li>
+                            <li><Link to="/stores">Lojas</Link></li>
                         </ul>
                     </div>
 
-                    {/* Suporte */}
-                    <div className="col-lg-2 col-md-6">
-                        <h6 className="fw-bold mb-4">Suporte</h6>
-                        <ul className="list-unstyled small text-white-50">
-                            <li className="mb-2"><Link to="/help" className="text-decoration-none text-white-50">Central de Ajuda</Link></li>
-                            <li className="mb-2"><Link to="/faq" className="text-decoration-none text-white-50">FAQs</Link></li>
-                            <li className="mb-2"><Link to="/contact" className="text-decoration-none text-white-50">Contacto</Link></li>
-                            <li className="mb-2"><Link to="/security" className="text-decoration-none text-white-50">Segurança</Link></li>
+                    <div className="col-lg-2 col-md-3 col-6">
+                        <h6>Apoio</h6>
+                        <ul className="list-unstyled d-grid gap-2">
+                            <li><Link to="/help">Central de Ajuda</Link></li>
+                            <li><Link to="/track">Rastrear encomenda</Link></li>
+                            <li><Link to="/faq">Perguntas frequentes</Link></li>
+                            <li><Link to="/contact">Contacto</Link></li>
+                            <li><Link to="/about">Sobre nós</Link></li>
                         </ul>
                     </div>
 
-                    {/* Pagamentos Aceites */}
-                    <div className="col-lg-3">
-                        <h6 className="fw-bold mb-4">Pagamentos Aceites</h6>
-                        <div className="d-flex flex-wrap gap-2">
-                            <span className="badge border border-secondary p-2 text-white-50">M-Pesa</span>
-                            <span className="badge border border-secondary p-2 text-white-50">e-Mola</span>
-                            <span className="badge border border-secondary p-2 text-white-50">mKesh</span>
-                            <span className="badge border border-secondary p-2 text-white-50">Pagamento na Entrega</span>
-                        </div>
+                    <div className="col-lg-3 col-md-3 col-6">
+                        <h6>Categorias populares</h6>
+                        <ul className="list-unstyled d-grid gap-2">
+                            {CATEGORIES.slice(0, 5).map((c) => (
+                                <li key={c.slug}><Link to={`/search?category=${c.slug}`}>{c.name}</Link></li>
+                            ))}
+                        </ul>
                     </div>
                 </div>
 
-                <hr className="my-5 border-secondary" />
+                <div className="d-flex flex-wrap gap-2 mt-4 align-items-center">
+                    <span className="small me-2" style={{ color: "#94A3B8" }}>Pagamentos aceites:</span>
+                    <span className="dz-pay-badge"><i className="bi bi-phone"></i>M-Pesa</span>
+                    <span className="dz-pay-badge"><i className="bi bi-phone"></i>e-Mola</span>
+                    <span className="dz-pay-badge"><i className="bi bi-phone"></i>mKesh</span>
+                    <span className="dz-pay-badge"><i className="bi bi-cash-coin"></i>Pagamento na entrega</span>
+                </div>
 
-                <div className="d-flex flex-column flex-md-row justify-content-between align-items-center gap-3 small text-white-50 text-center">
-                    <p className="mb-0">&copy; 2026 DUBANING. Todos os direitos reservados.</p>
-                    <div className="d-flex gap-4">
-                        <Link to="/terms" className="text-decoration-none text-white-50">Termos & Condições</Link>
-                        <Link to="/privacy" className="text-decoration-none text-white-50">Privacidade</Link>
+                <hr className="my-4" style={{ borderColor: "#334155" }} />
+
+                <div className="d-flex flex-column flex-md-row justify-content-between gap-2 small" style={{ color: "#94A3B8" }}>
+                    <span>© {new Date().getFullYear()} DUBANING · Maputo, Moçambique</span>
+                    <div className="d-flex gap-3">
+                        <Link to="/terms">Termos & Condições</Link>
+                        <Link to="/privacy">Privacidade</Link>
                     </div>
                 </div>
             </div>
         </footer>
     );
 }
+
+export default Footer;

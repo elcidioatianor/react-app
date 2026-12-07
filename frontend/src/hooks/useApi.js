@@ -44,7 +44,7 @@ export const useApi = (options = {}) => {
 
                 const result = response.json ? response.json() : response.data;
                 setData(result);
-                return result;
+                return { data: result };
             } catch (err) {
                 // Ignorar erros de cancelamento
                 if (err.name === "AbortError") {

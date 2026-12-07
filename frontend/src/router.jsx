@@ -1,35 +1,62 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate, useParams } from "react-router-dom";
 
-// Layout
+// Layouts
 import { MainLayout } from "./layouts/MainLayout";
-
-// Rotas
-import { Home } from "./views/Marketplace/Home";
-import { Login } from "./views/Auth/Login";
-import { Register } from "./views/Auth/Register";
-import { Dashboard } from "./views/Account/Dashboard";
-import { Profile } from "./views/Account/Profile";
+import { AccountLayout } from "./layouts/AccountLayout";
 import { RequireAuth } from "./components/RequireAuth";
+
 // Erros
 import { NotFound } from "./errors/NotFound";
 import { ErrorBoundary } from "./errors/ErrorBoundary";
+
+// Marketplace
+import { Home } from "./views/Marketplace/Home";
 import { ProductDetails } from "./views/Marketplace/ProductDetails";
+import { Search } from "./views/Marketplace/Search";
+import { StorePage } from "./views/Marketplace/StorePage";
+import { Stores } from "./views/Marketplace/Stores";
+import { Track } from "./views/Marketplace/Track";
+import { InfoPage } from "./views/Info/InfoPage";
+import { Sell } from "./views/Info/Sell";
+import { PAGES } from "./views/Info/content";
+import { LogisticsPartners } from "./views/Info/LogisticsPartners";
+import { CampaignPage } from "./views/Marketplace/CampaignPage";
+
+// Autenticação
+import { Login } from "./views/Auth/Login";
+import { Register } from "./views/Auth/Register";
+import { ForgotPassword } from "./views/Auth/ForgotPassword";
+import { CompleteSignup } from "./views/Auth/CompleteSignup";
+
+// Conta do comprador
 import { Cart } from "./views/Account/Cart";
 import { Checkout } from "./views/Account/Checkout";
-import { Search } from "./views/Marketplace/Search";
 import { Chat } from "./views/Account/Chat";
 import { DocumentViewer } from "./views/Account/DocumentViewer";
+import { AccountOverview } from "./views/Account/Overview";
+import { AccountOrders } from "./views/Account/Orders";
+import { OrderDetail } from "./views/Account/OrderDetail";
+import { AccountAddresses } from "./views/Account/Addresses";
+import { AccountWishlist } from "./views/Account/Wishlist";
+import { AccountNotifications } from "./views/Account/Notifications";
+import { AccountSecurity } from "./views/Account/Security";
+import { ProfileSettings } from "./views/Account/ProfileSettings";
 
-// Vendedor
-import { SellerLayout } from "./layouts/SellerLayout";
-import { SellerDashboard } from "./views/Seller/Dashboard";
-import { StoreOnboarding } from "./views/Seller/StoreOnboarding";
-import { ProductManager } from "./views/Seller/ProductManager";
-import { OrderManager as SellerOrderManager } from "./views/Seller/OrderManager";
+
+// Painéis carregados a pedido (code-splitting): só descarregam quando são abertos
+const lazy = (loader, name) => () => loader().then((m) => ({ Component: m[name] }));
+const seller = (name) => lazy(() => import("./views/Seller/panel"), name);
+const admin = (name) => lazy(() => import("./views/Admin/panel"), name);
+const courier = (name) => lazy(() => import("./views/Courier/panel"), name);
+const logistics = (name) => lazy(() => import("./views/Logistics/panel"), name);
+
+function LegacyOrderRedirect() {
+    const { id } = useParams();
+    return <Navigate to={`/account/orders/${id}`} replace />;
+}
 
 export const AppRouter = createBrowserRouter([
     {
-        // ROTAS COM NAVBAR
         element: <MainLayout />,
         errorElement: <ErrorBoundary />,
         children: [
@@ -37,50 +64,122 @@ export const AppRouter = createBrowserRouter([
             { path: "/product/:id", element: <ProductDetails /> },
             { path: "/cart", element: <Cart /> },
             { path: "/search", element: <Search /> },
+            { path: "/store/:id", element: <StorePage /> },
+            { path: "/stores", element: <Stores /> },
+            { path: "/sell", element: <Sell /> },
+            { path: "/track", element: <Track /> },
+            { path: "/track/:code", element: <Track /> },
+            { path: "/campaign/:slug", element: <CampaignPage /> },
+            { path: "/partners/logistics", element: <LogisticsPartners /> },
+            ...Object.keys(PAGES).map((slug) => ({ path: `/${slug}`, element: <InfoPage /> })),
             {
                 element: <RequireAuth />,
                 children: [
-                    //PROTEGIDAS
-                    { path: "/profile", element: <Profile /> },
-                    { path: "/dashboard", element: <Dashboard /> },
                     { path: "/checkout", element: <Checkout /> },
-                    { path: "/orders", element: <Dashboard /> }, // Reusing dashboard for orders list
                     { path: "/chat/:partnerId", element: <Chat /> },
                     { path: "/orders/:id/document", element: <DocumentViewer /> },
+                    {
+                        // Área pessoal unificada: compras (/account) + loja (/seller)
+                        element: <AccountLayout />,
+                        children: [
+                            {
+                                path: "/account",
+                                children: [
+                                    { index: true, element: <AccountOverview /> },
+                                    { path: "orders", element: <AccountOrders /> },
+                                    { path: "orders/:id", element: <OrderDetail /> },
+                                    { path: "addresses", element: <AccountAddresses /> },
+                                    { path: "wishlist", element: <AccountWishlist /> },
+                                    { path: "notifications", element: <AccountNotifications /> },
+                                    { path: "security", element: <AccountSecurity /> },
+                                    { path: "profile", element: <ProfileSettings /> },
+                                ],
+                            },
+                            {
+                                path: "/seller",
+                                children: [
+                                    { index: true, element: <Navigate to="/seller/dashboard" replace /> },
+                                    { path: "dashboard", lazy: seller("SellerDashboard") },
+                                    { path: "onboarding", lazy: seller("StoreOnboarding") },
+                                    { path: "products", lazy: seller("ProductManager") },
+                                    { path: "orders", lazy: seller("OrderManager") },
+                                    { path: "wallet", lazy: seller("Wallet") },
+                                    { path: "documents", lazy: seller("Documents") },
+                                    { path: "settings", lazy: seller("Settings") },
+                                ],
+                            },
+                        ],
+                    },
+                    // Rotas antigas
+                    { path: "/dashboard", element: <Navigate to="/account" replace /> },
+                    { path: "/profile", element: <Navigate to="/account/profile" replace /> },
+                    { path: "/orders", element: <Navigate to="/account/orders" replace /> },
+                    { path: "/orders/:id", element: <LegacyOrderRedirect /> },
                 ],
             },
         ],
     },
 
-    // SEM NAVBAR & PÚBLICAS
-    {
-        path: "/login",
-        element: <Login />,
-        errorElement: <ErrorBoundary />
-    },
-    {
-        path: "/register",
-        element: <Register />,
-        errorElement: <ErrorBoundary />,
-    },
+    // Autenticação (sem navbar)
+    { path: "/login", element: <Login />, errorElement: <ErrorBoundary /> },
+    { path: "/register", element: <Register />, errorElement: <ErrorBoundary /> },
+    { path: "/forgot-password", element: <ForgotPassword />, errorElement: <ErrorBoundary /> },
+    { path: "/complete-signup", element: <CompleteSignup />, errorElement: <ErrorBoundary /> },
 
     {
-        path: "/seller",
-        element: <RequireAuth><SellerLayout /></RequireAuth>,
+        path: "/admin",
+        element: <RequireAuth roles={["admin"]} />,
         errorElement: <ErrorBoundary />,
         children: [
-            { path: "dashboard", element: <SellerDashboard /> },
-            { path: "onboarding", element: <StoreOnboarding /> },
-            { path: "products", element: <ProductManager /> },
-            { path: "orders", element: <SellerOrderManager /> },
-            // Redirecionar /seller para dashboard
-            { index: true, element: <SellerDashboard /> }
-        ]
+            {
+                lazy: admin("AdminLayout"),
+                children: [
+                    { index: true, lazy: admin("AdminOverview") },
+                    { path: "orders", lazy: admin("AdminOrders") },
+                    { path: "stores", lazy: admin("AdminStores") },
+                    { path: "products", lazy: admin("AdminProducts") },
+                    { path: "users", lazy: admin("AdminUsers") },
+                    { path: "carriers", lazy: admin("AdminCarriers") },
+                    { path: "carriers/:id", lazy: admin("AdminCarrierDetail") },
+                    { path: "campaigns", lazy: admin("AdminCampaigns") },
+                    { path: "banners", lazy: admin("AdminBanners") },
+                    { path: "settings", lazy: admin("AdminSettings") },
+                ],
+            },
+        ],
     },
 
-    // 404
     {
-        path: "*",
-        element: <NotFound />
-    }
+        path: "/courier",
+        element: <RequireAuth roles={["courier", "admin"]} />,
+        errorElement: <ErrorBoundary />,
+        children: [
+            {
+                lazy: courier("CourierLayout"),
+                children: [
+                    { index: true, lazy: courier("CourierActive") },
+                    { path: "done", lazy: courier("CourierDone") },
+                ],
+            },
+        ],
+    },
+
+    {
+        path: "/logistics",
+        element: <RequireAuth roles={["carrier"]} />,
+        errorElement: <ErrorBoundary />,
+        children: [
+            {
+                lazy: logistics("LogisticsLayout"),
+                children: [
+                    { index: true, lazy: logistics("LogisticsOverview") },
+                    { path: "shipments", lazy: logistics("LogisticsShipments") },
+                    { path: "couriers", lazy: logistics("LogisticsCouriers") },
+                    { path: "company", lazy: logistics("LogisticsCompany") },
+                ],
+            },
+        ],
+    },
+
+    { path: "*", element: <NotFound /> },
 ]);

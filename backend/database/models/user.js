@@ -4,7 +4,16 @@ const { Model } = require('sequelize')
 module.exports = (sequelize, DataTypes) => {
   class User extends Model {
     static associate(models) {
-      // associações futuras
+      User.hasOne(models.Store, { as: 'store', foreignKey: 'ownerId' })
+      User.belongsTo(models.Carrier, { as: 'carrier', foreignKey: 'carrierId' })
+      User.hasMany(models.Address, { as: 'addresses', foreignKey: 'userId' })
+    }
+
+    // Representação segura para enviar ao cliente
+    toSafeJSON() {
+      const { password, refreshTokenHash, googleId, ...safe } = this.toJSON()
+      safe.googleLinked = !!googleId
+      return safe
     }
   }
 
@@ -21,14 +30,12 @@ module.exports = (sequelize, DataTypes) => {
 
       phone: {
         type: DataTypes.STRING(20),
-        allowNull: false,
-        unique: true
+        allowNull: false
       },
 
       email: {
         type: DataTypes.STRING(100),
         allowNull: true,
-        unique: true,
         validate: {
           isEmail: true
         }
@@ -43,7 +50,7 @@ module.exports = (sequelize, DataTypes) => {
       },
 
       role: {
-        type: DataTypes.ENUM('client', 'seller', 'admin'),
+        type: DataTypes.ENUM('client', 'seller', 'admin', 'courier', 'carrier'),
         allowNull: false,
         defaultValue: 'client'
       },
@@ -58,6 +65,29 @@ module.exports = (sequelize, DataTypes) => {
         defaultValue: true
       },
 
+      avatarUrl: {
+        type: DataTypes.STRING,
+        allowNull: true
+      },
+
+      // Suspensão administrativa (isActive é usado para o estado da sessão)
+      isSuspended: {
+        type: DataTypes.BOOLEAN,
+        defaultValue: false
+      },
+
+      // Login social (Google): identificador "sub" da conta Google
+      googleId: {
+        type: DataTypes.STRING(64),
+        allowNull: true
+      },
+
+      // Estafetas e gestores de transportadora: empresa a que pertencem
+      carrierId: {
+        type: DataTypes.INTEGER,
+        allowNull: true
+      },
+
       lastLoginAt: {
         type: DataTypes.DATE,
         allowNull: true
@@ -67,7 +97,13 @@ module.exports = (sequelize, DataTypes) => {
       sequelize,
       modelName: 'User',
       tableName: 'users',
-      timestamps: true
+      timestamps: true,
+      // Índices com nome: com unique:true na coluna o sync({alter}) criava um índice novo a cada arranque
+      indexes: [
+        { name: 'phone', unique: true, fields: ['phone'] },
+        { name: 'email', unique: true, fields: ['email'] },
+        { name: 'google_id', unique: true, fields: ['google_id'] }
+      ]
     }
   )
 

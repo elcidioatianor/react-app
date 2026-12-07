@@ -1,228 +1,192 @@
-import { useState, useEffect } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
-import {
-    PersonCircle,
-    Gear,
-    BoxArrowRight,
-    GraphUp
-} from './Svg';
-
-
+import { useCart } from "../hooks/useCart";
+import { cartCount, cartTotal } from "../services/cart";
+import { formatCurrency } from "../services/format";
+import { CATEGORIES } from "../constants/catalog";
+import { NotificationBell } from "./NotificationBell";
+import { usePlatform } from "../services/platform";
 
 export function Navbar() {
     const { user, isAuthenticated, logout } = useAuthContext();
+    const platform = usePlatform();
     const navigate = useNavigate();
-    const [cartCount, setCartCount] = useState(0);
-    const [searchQuery, setSearchQuery] = useState("");
-    const [selectedCategory, setSelectedCategory] = useState("all");
-    const [isMenuOpen, setIsMenuOpen] = useState(false);
+    const location = useLocation();
+    const [params] = useSearchParams();
+    const cart = useCart();
+    const [query, setQuery] = useState(params.get("q") || "");
+    const [category, setCategory] = useState(params.get("category") || "");
+    const [menuOpen, setMenuOpen] = useState(false);
+    const menuRef = useRef(null);
 
-    const categories = [
-        "Eletrónicos", "Moda", "Casa", "Agro", "Serviços", "Saúde", "Veículos", "Outros"
-    ];
+    // Manter a pesquisa sincronizada com o URL (ex.: ao voltar atrás)
+    useEffect(() => {
+        if (location.pathname === "/search") {
+            setQuery(params.get("q") || "");
+            setCategory(params.get("category") || "");
+        }
+    }, [location.pathname, params]);
+
+    useEffect(() => setMenuOpen(false), [location.pathname]);
+
+    useEffect(() => {
+        const close = (e) => menuRef.current && !menuRef.current.contains(e.target) && setMenuOpen(false);
+        document.addEventListener("mousedown", close);
+        return () => document.removeEventListener("mousedown", close);
+    }, []);
 
     const handleSearch = (e) => {
         e.preventDefault();
-        const params = new URLSearchParams();
-        if (searchQuery.trim()) params.set('q', searchQuery);
-        if (selectedCategory !== "all") params.set('category', selectedCategory);
-        navigate(`/search?${params.toString()}`);
+        const next = new URLSearchParams();
+        if (query.trim()) next.set("q", query.trim());
+        if (category) next.set("category", category);
+        navigate(`/search?${next.toString()}`);
     };
-
-    useEffect(() => {
-        const updateCount = () => {
-            const cart = JSON.parse(localStorage.getItem('cart') || '[]');
-            setCartCount(cart.reduce((acc, item) => acc + item.quantity, 0));
-        };
-        updateCount();
-        window.addEventListener('cartUpdated', updateCount);
-        return () => window.removeEventListener('cartUpdated', updateCount);
-    }, []);
 
     const handleLogout = async () => {
-        try {
-            await logout();
-            navigate('/login');
-        } catch (err) {
-            console.log(err.message);
-        }
+        setMenuOpen(false);
+        await logout();
+        navigate("/");
     };
 
+    const firstName = user?.name?.split(" ")[0];
+    const isSeller = user?.role === "seller" || user?.role === "admin";
+    const activeCategory = location.pathname === "/search" ? params.get("category") : null;
+
     return (
-        <header className="sticky-top shadow-sm" style={{ zIndex: 1030 }}>
-            {/* Main Navbar */}
-            <nav className="bg-nav-main text-white py-2">
-                <div className="container-fluid d-flex align-items-center gap-2 gap-md-4">
-
-                    {/* Logo & Mobile Menu Toggle */}
-                    <div className="d-flex align-items-center">
-                        <button
-                            onClick={() => setIsMenuOpen(!isMenuOpen)}
-                            className="btn btn-link text-white text-decoration-none d-lg-none p-2 border border-transparent hover:border-white"
-                        >
-                            <i className="bi bi-list fs-2"></i>
-                        </button>
-                        <Link className="d-flex align-items-center nav-link-border px-2" to="/">
-                            <span className="fs-3 fw-bold text-dubaning-orange tracking-tighter">DUBA</span>
-                            <span className="fs-3 fw-bold text-white tracking-tighter">NING</span>
-                        </Link>
-                    </div>
-
-                    {/* Location - Hidden on small mobile */}
-                    <div className="d-none d-sm-flex flex-column nav-link-border px-2 text-nowrap">
-                        <span className="small text-secondary lh-1 ms-3" style={{ fontSize: '11px' }}>Enviar para</span>
-                        <div className="d-flex align-items-center lh-1">
-                            <i className="bi bi-geo-alt fs-5 me-1"></i>
-                            <span className="fw-bold" style={{ fontSize: '14px' }}>Moçambique</span>
-                        </div>
-                    </div>
-
-                    {/* Search Bar */}
-                    <form className="flex-grow-1" onSubmit={handleSearch}>
-                        <div className="input-group">
-                            <select
-                                value={selectedCategory}
-                                onChange={(e) => setSelectedCategory(e.target.value)}
-                                className="form-select d-none d-lg-block bg-light border-0"
-                                style={{ maxWidth: '150px', fontSize: '12px', cursor: 'pointer' }}
-                            >
-                                <option value="all">Todos</option>
-                                {categories.map(c => <option key={c} value={c.toLowerCase()}>{c}</option>)}
-                            </select>
-                            <input
-                                type="text"
-                                className="form-control border-0"
-                                placeholder="Pesquisar na DUBANING"
-                                value={searchQuery}
-                                onChange={(e) => setSearchQuery(e.target.value)}
-                            />
-                            <button
-                                type="submit"
-                                className="btn btn-warning bg-dubaning-orange border-0 text-dark"
-                            >
-                                <i className="bi bi-search"></i>
-                            </button>
-                        </div>
-                    </form>
-
-                    {/* Account & Orders & Cart */}
-                    <div className="d-flex align-items-center gap-1 gap-md-3">
-
-                        {/* Language/Flag */}
-                        <div className="d-none d-lg-flex align-items-center nav-link-border">
-                            <span className="fw-bold me-1" style={{ fontSize: '14px' }}>PT</span>
-                            <i className="bi bi-caret-down-fill text-secondary" style={{ fontSize: '8px' }}></i>
-                        </div>
-
-                        {/* Account Links */}
-                        {isAuthenticated ? (
-                            <div className="position-relative nav-link-border px-2 min-width-120 group-hover-target">
-                                <span className="d-block small lh-1" style={{ fontSize: '11px' }}>Olá, {user.name?.split(' ')[0]}</span>
-                                <div className="d-flex align-items-center lh-1">
-                                    <span className="fw-bold" style={{ fontSize: '14px' }}>Minha Conta</span>
-                                    <i className="bi bi-caret-down-fill text-secondary ms-1 mt-1" style={{ fontSize: '8px' }}></i>
-                                </div>
-                                {/* Dropdown handled via standard Bootstrap usually requires click, keeping hover via custom CSS later if needed or relying on CSS hover logic */}
-                            </div>
-                        ) : (
-                            <Link to="/login" className="nav-link-border px-2 text-white">
-                                <span className="d-block small lh-1" style={{ fontSize: '11px' }}>Olá, faça seu login</span>
-                                <span className="fw-bold" style={{ fontSize: '14px' }}>Contas e Listas</span>
-                            </Link>
-                        )}
-
-                        {/* Orders */}
-                        <Link to="/orders" className="d-none d-md-flex flex-column nav-link-border px-2 text-white text-nowrap">
-                            <span className="small lh-1" style={{ fontSize: '11px' }}>Devoluções</span>
-                            <span className="fw-bold lh-1" style={{ fontSize: '14px' }}>e Pedidos</span>
-                        </Link>
-
-                        {/* Cart */}
-                        <Link to="/cart" className="d-flex align-items-end nav-link-border px-2 text-white position-relative">
-                            <div className="position-relative">
-                                <i className="bi bi-cart3 fs-2"></i>
-                                <span className="position-absolute top-0 start-50 translate-middle badge rounded-pill bg-warning text-dark fw-bold" style={{ fontSize: '10px' }}>
-                                    {cartCount}
-                                </span>
-                            </div>
-                            <span className="d-none d-sm-block fw-bold ms-1" style={{ fontSize: '14px', marginBottom: '5px' }}>Carrinho</span>
-                        </Link>
-                    </div>
-                </div>
-            </nav>
-
-            {/* Secondary Navbar */}
-            <div className="bg-nav-sub text-white py-1 pl-3 d-flex align-items-center gap-3 overflow-auto text-nowrap">
-                <button
-                    onClick={() => setIsMenuOpen(true)}
-                    className="btn btn-link text-white text-decoration-none fw-bold d-flex align-items-center gap-1 nav-link-border"
-                >
-                    <i className="bi bi-list fs-5"></i> Todos
-                </button>
-                <Link to="/search?promo=flash" className="nav-link-border d-flex align-items-center gap-1 text-white">
-                    <i className="bi bi-lightning-fill text-warning"></i> Ofertas do Dia
-                </Link>
-                <Link to="/stores" className="nav-link-border d-flex align-items-center gap-1 text-white">
-                    <i className="bi bi-shop"></i> Lojas em Destaque
-                </Link>
-                <Link to="/seller/onboarding" className="nav-link-border d-flex align-items-center gap-1 text-white">
-                    <i className="bi bi-cash-coin"></i> Vender na DUBANING
-                </Link>
-                <Link to="/search?category=tecnologia" className="d-none d-md-flex nav-link-border align-items-center gap-1 text-white">
-                    <i className="bi bi-laptop"></i> Eletrónicos
-                </Link>
-                <Link to="/search?category=moda" className="d-none d-md-flex nav-link-border align-items-center gap-1 text-white">
-                    <i className="bi bi-bag"></i> Moda
-                </Link>
-                <Link to="/help" className="nav-link-border d-flex align-items-center gap-1 text-white">
-                    <i className="bi bi-headset"></i> Apoio ao Cliente
-                </Link>
-            </div>
-
-            {/* Mobile Menu Overlay */}
-            {isMenuOpen && (
-                <div className="position-fixed top-0 start-0 w-100 h-100" style={{ zIndex: 1040 }}>
-                    <div className="d-flex h-100">
-                        <div className="bg-white h-100 overflow-auto" style={{ width: '85%', maxWidth: '350px' }}>
-                            <div className="bg-nav-sub text-white p-3 d-flex align-items-center gap-2">
-                                <i className="bi bi-person-circle fs-2"></i>
-                                <span className="fw-bold fs-5">Olá, {isAuthenticated ? user.name?.split(' ')[0] : 'Inicia Sessão'}</span>
-                            </div>
-                            <div className="p-3">
-                                <h5 className="fw-bold mb-2">Comprar por Categoria</h5>
-                                <ul className="list-unstyled mb-4">
-                                    {categories.map(c => (
-                                        <li key={c} className="mb-2">
-                                            <Link to={`/search?category=${c.toLowerCase()}`} className="text-dark text-decoration-none" onClick={() => setIsMenuOpen(false)}>
-                                                {c} <i className="bi bi-chevron-right float-end text-secondary"></i>
-                                            </Link>
-                                        </li>
-                                    ))}
-                                </ul>
-                                <hr />
-                                <h5 className="fw-bold mb-2">Ajuda e Configurações</h5>
-                                <ul className="list-unstyled">
-                                    <li className="mb-2"><Link to="/profile" className="text-dark text-decoration-none" onClick={() => setIsMenuOpen(false)}>Sua Conta</Link></li>
-                                    <li className="mb-2"><Link to="/seller/onboarding" className="text-dubaning-orange fw-bold text-decoration-none" onClick={() => setIsMenuOpen(false)}>Vender na DUBANING</Link></li>
-                                    <li className="mb-2"><i className="bi bi-globe me-2"></i> Português</li>
-                                    <li className="mb-2"><Link to="/help" className="text-dark text-decoration-none" onClick={() => setIsMenuOpen(false)}>Apoio ao Cliente</Link></li>
-                                    {isAuthenticated ? (
-                                        <li className="mb-2"><button onClick={handleLogout} className="btn btn-link text-dark text-decoration-none p-0">Sair</button></li>
-                                    ) : (
-                                        <li className="mb-2"><Link to="/login" className="text-dark fw-bold text-decoration-none" onClick={() => setIsMenuOpen(false)}>Inicia Sessão</Link></li>
-                                    )}
-                                </ul>
-                            </div>
-                        </div>
-                        <div className="flex-grow-1 bg-dark bg-opacity-75" onClick={() => setIsMenuOpen(false)}>
-                            <button className="btn btn-link text-white fs-1 p-4">
-                                <i className="bi bi-x-lg"></i>
-                            </button>
-                        </div>
-                    </div>
+        <header className="dz-header">
+            {platform.announcement && (
+                <div className="dz-announce" role="status">
+                    <i className="bi bi-megaphone me-2" aria-hidden="true"></i>
+                    {platform.announcementLink
+                        ? (/^https?:/.test(platform.announcementLink)
+                            ? <a href={platform.announcementLink} target="_blank" rel="noreferrer">{platform.announcement} <i className="bi bi-arrow-right"></i></a>
+                            : <Link to={platform.announcementLink}>{platform.announcement} <i className="bi bi-arrow-right"></i></Link>)
+                        : platform.announcement}
                 </div>
             )}
+            <div className="dz-topbar d-none d-lg-block">
+                <div className="container d-flex justify-content-between align-items-center py-1">
+                    <div className="d-flex gap-3">
+                        <span><i className="bi bi-truck me-1"></i>Entregas em todas as 11 províncias</span>
+                        <span className="opacity-50">|</span>
+                        <span><i className="bi bi-phone me-1"></i>Pague com M-Pesa, e-Mola ou mKesh</span>
+                    </div>
+                    <div className="d-flex gap-3">
+                        <Link to={isSeller ? "/seller/dashboard" : "/sell"}>{isSeller ? "Centro do Vendedor" : "Vender na DUBANING"}</Link>
+                        <Link to="/track"><i className="bi bi-geo-alt me-1"></i>Rastrear encomenda</Link>
+                        <Link to="/help">Ajuda</Link>
+                        <span>MZN · Português</span>
+                    </div>
+                </div>
+            </div>
+
+            <div className="container py-2 py-lg-3">
+                <div className="d-flex align-items-center gap-3 gap-lg-4">
+                    <Link to="/" className="dz-logo flex-shrink-0" aria-label="DUBANING — página inicial">
+                        <span>DUBA</span><span>NING</span>
+                    </Link>
+
+                    <form className="dz-search flex-grow-1 d-none d-md-flex" onSubmit={handleSearch} role="search">
+                        <select aria-label="Categoria" value={category} onChange={(e) => setCategory(e.target.value)} className="d-none d-lg-block">
+                            <option value="">Todas as categorias</option>
+                            {CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                        </select>
+                        <input
+                            type="search"
+                            aria-label="Pesquisar produtos"
+                            placeholder="Pesquisar capulanas, telemóveis, arroz de Chókwè…"
+                            value={query}
+                            onChange={(e) => setQuery(e.target.value)}
+                        />
+                        <button type="submit" aria-label="Pesquisar"><i className="bi bi-search"></i></button>
+                    </form>
+
+                    <div className="d-flex align-items-center gap-2 gap-lg-3 ms-auto ms-md-0 flex-shrink-0">
+                        <div className="position-relative" ref={menuRef}>
+                            <button type="button" className="dz-action" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-haspopup="menu">
+                                <i className="bi bi-person-circle"></i>
+                                <span className="d-none d-lg-block text-start">
+                                    <small>{isAuthenticated ? `Olá, ${firstName}` : "Bem-vindo"}</small>
+                                    <strong>{isAuthenticated ? "Minha Conta" : "Entrar / Registar"}</strong>
+                                </span>
+                            </button>
+                            {menuOpen && (
+                                <div className="dz-menu" role="menu">
+                                    {isAuthenticated ? (
+                                        <>
+                                            <div className="px-3 py-2 border-bottom mb-1">
+                                                <div className="fw-bold">{user?.name}</div>
+                                                <small className="text-muted">{user?.phone || user?.email}</small>
+                                            </div>
+                                            <Link to="/account" role="menuitem"><i className="bi bi-person-circle"></i>A minha conta</Link>
+                                            <Link to="/account/orders" role="menuitem"><i className="bi bi-bag-check"></i>Os meus pedidos</Link>
+                                            <Link to="/account/wishlist" role="menuitem"><i className="bi bi-heart"></i>Favoritos</Link>
+                                            <Link to="/account/addresses" role="menuitem"><i className="bi bi-geo-alt"></i>Endereços</Link>
+                                            {user?.role === "admin" && <Link to="/admin" role="menuitem"><i className="bi bi-speedometer2"></i>Administração</Link>}
+                                            {user?.role === "courier" && <Link to="/courier" role="menuitem"><i className="bi bi-bicycle"></i>As minhas entregas</Link>}
+                                            {user?.role === "carrier" && <Link to="/logistics" role="menuitem"><i className="bi bi-truck"></i>Portal da Transportadora</Link>}
+                                            {isSeller ? (
+                                                <Link to="/seller/dashboard" role="menuitem"><i className="bi bi-shop"></i>Centro do Vendedor</Link>
+                                            ) : (
+                                                <Link to="/seller/onboarding" role="menuitem"><i className="bi bi-shop"></i>Abrir a minha loja</Link>
+                                            )}
+                                            <Link to="/track" role="menuitem"><i className="bi bi-geo-alt"></i>Rastrear encomenda</Link>
+                                            <button type="button" onClick={handleLogout} role="menuitem" className="text-danger"><i className="bi bi-box-arrow-right"></i>Terminar sessão</button>
+                                        </>
+                                    ) : (
+                                        <div className="p-2">
+                                            <Link to="/login" className="btn btn-dz w-100 justify-content-center mb-2">Entrar</Link>
+                                            <Link to="/register" className="btn btn-dz-outline w-100 justify-content-center">Criar conta</Link>
+                                            <hr className="my-2" />
+                                            <Link to="/sell" role="menuitem"><i className="bi bi-shop"></i>Vender na DUBANING</Link>
+                                            <Link to="/help" role="menuitem"><i className="bi bi-question-circle"></i>Ajuda</Link>
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+
+                        {isAuthenticated && <NotificationBell className="dz-action px-1" />}
+
+                        <Link to={isAuthenticated ? "/account/orders" : "/track"} className="dz-action d-none d-lg-flex">
+                            <i className="bi bi-box-seam"></i>
+                            <span><small>Os meus</small><strong>Pedidos</strong></span>
+                        </Link>
+
+                        <Link to="/cart" className="dz-action" aria-label={`Carrinho, ${cartCount(cart)} itens`}>
+                            <span className="position-relative">
+                                <i className="bi bi-cart3"></i>
+                                {cartCount(cart) > 0 && <span className="dz-cart-badge">{cartCount(cart)}</span>}
+                            </span>
+                            <span className="d-none d-lg-block">
+                                <small>Carrinho</small>
+                                <strong>{formatCurrency(cartTotal(cart))}</strong>
+                            </span>
+                        </Link>
+                    </div>
+                </div>
+
+                <form className="dz-search d-flex d-md-none mt-2" onSubmit={handleSearch} role="search">
+                    <input type="search" aria-label="Pesquisar produtos" placeholder="O que procura hoje?" value={query} onChange={(e) => setQuery(e.target.value)} />
+                    <button type="submit" aria-label="Pesquisar"><i className="bi bi-search"></i></button>
+                </form>
+            </div>
+
+            <nav className="dz-catbar" aria-label="Categorias">
+                <div className="container dz-catbar__inner">
+                    <NavLink to="/search?deals=1&sort=discount" className={() => (params.get("deals") && location.pathname === "/search" ? "active fw-bold" : "fw-bold")} style={{ color: "var(--dz-red)" }}>
+                        <i className="bi bi-lightning-charge-fill me-1"></i>Ofertas
+                    </NavLink>
+                    <NavLink to="/search?sort=best_selling" className={() => ""}>Mais vendidos</NavLink>
+                    {CATEGORIES.map((c) => (
+                        <NavLink key={c.slug} to={`/search?category=${c.slug}`} className={() => (activeCategory === c.slug ? "active" : "")}>
+                            {c.name}
+                        </NavLink>
+                    ))}
+                </div>
+            </nav>
         </header>
     );
 }

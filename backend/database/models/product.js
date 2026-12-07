@@ -6,6 +6,7 @@ module.exports = (sequelize, DataTypes) => {
   class Product extends Model {
     static associate(models) {
       Product.belongsTo(models.Store, { as: 'store', foreignKey: 'storeId' });
+      Product.hasMany(models.Review, { as: 'reviews', foreignKey: 'productId' });
     }
   }
   Product.init({
@@ -45,6 +46,10 @@ module.exports = (sequelize, DataTypes) => {
       set(value) {
         this.setDataValue('variations', JSON.stringify(value));
       }
+    },
+    views: {
+        type: DataTypes.INTEGER,
+        defaultValue: 0
     },
     isActive: {
       type: DataTypes.BOOLEAN,

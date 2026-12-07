@@ -1,172 +1,156 @@
-import { useState, useEffect } from "react";
-import { useApi } from "../../hooks/useApi";
-import { Container, Row, Col, Card, Table, Button, Badge } from "react-bootstrap";
-import { Link } from "react-router-dom";
-import {
-    CurrencyDollar,
-    CartFill,
-    BoxSeam,
-    PeopleFill,
-    ArrowUpRight,
-    ArrowDownRight
-} from "react-bootstrap-icons";
+import { Link, Navigate } from "react-router-dom";
+import { useLoader } from "../../hooks/useLoader";
+import { StatusBadge } from "../../components/StatusBadge";
+import { formatCurrency } from "../../services/format";
+import { formatDateTime } from "../../services/orders";
+import { PLACEHOLDER_IMG } from "../../constants/catalog";
 
-export function SellerDashboard() {
-    const api = useApi();
-    const [stats, setStats] = useState({
-        revenue: 0,
-        orders: 0,
-        products: 0,
-        views: 0
-    });
-    const [recentOrders, setRecentOrders] = useState([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        // Mock data loading - Replace with real API calls later
-        const loadDashboardData = async () => {
-            try {
-                // await api.get('/seller/stats');
-                setStats({
-                    revenue: 125000,
-                    orders: 45,
-                    products: 12,
-                    views: 1250
-                });
-
-                setRecentOrders([
-                    { id: 'ORD-001', customer: 'João Silva', date: '2026-01-07', total: 4500, status: 'pending' },
-                    { id: 'ORD-002', customer: 'Maria Santos', date: '2026-01-06', total: 2100, status: 'shipped' },
-                    { id: 'ORD-003', customer: 'Pedro M.', date: '2026-01-06', total: 15000, status: 'delivered' },
-                ]);
-            } catch (error) {
-                console.error(error);
-            } finally {
-                setLoading(false);
-            }
-        };
-        loadDashboardData();
-    }, []);
-
-    const StatusBadge = ({ status }) => {
-        const variants = {
-            pending: 'warning',
-            shipped: 'info',
-            delivered: 'success',
-            cancelled: 'danger'
-        };
-        const labels = {
-            pending: 'Pendente',
-            shipped: 'Enviado',
-            delivered: 'Entregue',
-            cancelled: 'Cancelado'
-        };
-        return <Badge bg={variants[status] || 'secondary'}>{labels[status] || status}</Badge>;
-    };
-
-    const StatCard = ({ title, value, icon, color, trend }) => (
-        <Card className="border-0 shadow-sm h-100">
-            <Card.Body className="d-flex align-items-center justify-content-between">
-                <div>
-                    <h6 className="text-muted small text-uppercase fw-bold mb-1">{title}</h6>
-                    <h3 className="mb-0 fw-bold">{value}</h3>
-                    {trend && (
-                        <small className={`d-flex align-items-center mt-2 ${trend > 0 ? 'text-success' : 'text-danger'}`}>
-                            {trend > 0 ? <ArrowUpRight className="me-1" /> : <ArrowDownRight className="me-1" />}
-                            {Math.abs(trend)}% vs mês passado
-                        </small>
-                    )}
-                </div>
-                <div className={`p-3 rounded-circle bg-${color} bg-opacity-10 text-${color}`}>
-                    {icon}
-                </div>
-            </Card.Body>
-        </Card>
-    );
-
+function SalesChart({ series }) {
+    const max = Math.max(1, ...series.map((s) => s.value));
     return (
-        <Container fluid className="px-0">
-            {/* Stats Grid */}
-            <Row className="g-4 mb-4">
-                <Col md={3}>
-                    <StatCard
-                        title="Vendas Totais"
-                        value={`${stats.revenue.toLocaleString()} MT`}
-                        icon={<CurrencyDollar size={24} />}
-                        color="success"
-                        trend={12.5}
-                    />
-                </Col>
-                <Col md={3}>
-                    <StatCard
-                        title="Pedidos"
-                        value={stats.orders}
-                        icon={<CartFill size={24} />}
-                        color="primary"
-                        trend={5.2}
-                    />
-                </Col>
-                <Col md={3}>
-                    <StatCard
-                        title="Produtos Ativos"
-                        value={stats.products}
-                        icon={<BoxSeam size={24} />}
-                        color="warning"
-                        trend={-2.1}
-                    />
-                </Col>
-                <Col md={3}>
-                    <StatCard
-                        title="Visitas da Loja"
-                        value={stats.views}
-                        icon={<PeopleFill size={24} />}
-                        color="info"
-                        trend={8.4}
-                    />
-                </Col>
-            </Row>
-
-            {/* Recent Orders Section */}
-            <Card className="border-0 shadow-sm">
-                <Card.Header className="bg-white border-0 py-3 d-flex justify-content-between align-items-center">
-                    <h5 className="mb-0 fw-bold">Pedidos Recentes</h5>
-                    <Link to="/seller/orders" className="btn btn-sm btn-outline-primary rounded-pill">
-                        Ver Todos
-                    </Link>
-                </Card.Header>
-                <Card.Body className="p-0">
-                    <div className="table-responsive">
-                        <Table hover className="mb-0 align-middle">
-                            <thead className="bg-light">
-                                <tr>
-                                    <th className="border-0 ps-4">ID</th>
-                                    <th className="border-0">Cliente</th>
-                                    <th className="border-0">Data</th>
-                                    <th className="border-0">Total</th>
-                                    <th className="border-0">Status</th>
-                                    <th className="border-0 text-end pe-4">Ação</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {recentOrders.map(order => (
-                                    <tr key={order.id}>
-                                        <td className="ps-4 fw-bold text-primary">#{order.id}</td>
-                                        <td>{order.customer}</td>
-                                        <td>{order.date}</td>
-                                        <td>{order.total.toLocaleString()} MT</td>
-                                        <td><StatusBadge status={order.status} /></td>
-                                        <td className="text-end pe-4">
-                                            <Button variant="light" size="sm" className="rounded-circle">
-                                                <i className="bi bi-three-dots-vertical"></i>
-                                            </Button>
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </Table>
+        <div>
+            <div className="d-flex align-items-end gap-1" style={{ height: 160 }} role="img" aria-label="Vendas por dia nos últimos 14 dias">
+                {series.map((s) => (
+                    <div key={s.day} className="flex-fill d-flex flex-column justify-content-end align-items-center h-100" title={`${new Date(s.day).toLocaleDateString("pt-PT", { day: "numeric", month: "short" })}: ${formatCurrency(s.value)} · ${s.orders} pedido(s)`}>
+                        <div style={{ width: "100%", maxWidth: 26, height: `${(s.value / max) * 100}%`, minHeight: 2, background: s.value ? "var(--dz-orange)" : "var(--dz-line)", borderRadius: "6px 6px 0 0" }} />
                     </div>
-                </Card.Body>
-            </Card>
-        </Container>
+                ))}
+            </div>
+            <div className="d-flex gap-1 mt-1">
+                {series.map((s, i) => <small key={s.day} className="flex-fill text-center text-muted" style={{ fontSize: ".65rem" }}>{i % 2 ? "" : new Date(s.day).getDate()}</small>)}
+            </div>
+        </div>
     );
 }
+
+export function SellerDashboard() {
+    const { data: s, loading, error } = useLoader("/stores/dashboard-stats");
+
+    if (loading && !s) return <div className="text-center py-5"><span className="spinner-border text-secondary" /></div>;
+    if (error) {
+        // Sem loja: levar ao assistente de criação
+        if (/loja não encontrada/i.test(error)) return <Navigate to="/seller/onboarding" replace />;
+        return <div className="alert alert-danger">{error}</div>;
+    }
+
+    const todo = [
+        s.todo.toConfirm && { to: "/seller/orders", icon: "bi-hourglass-split", tone: "dz-tone-blue", text: `${s.todo.toConfirm} pedido(s) por confirmar` },
+        s.todo.toShip && { to: "/seller/orders", icon: "bi-truck", tone: "dz-tone-orange", text: `${s.todo.toShip} pedido(s) por preparar e enviar` },
+        s.todo.outOfStock && { to: "/seller/products", icon: "bi-x-octagon", tone: "dz-tone-red", text: `${s.todo.outOfStock} produto(s) esgotado(s)` },
+        s.todo.lowStock && { to: "/seller/products", icon: "bi-exclamation-triangle", tone: "dz-tone-orange", text: `${s.todo.lowStock} produto(s) com stock baixo` },
+        s.todo.noPhoto && { to: "/seller/products", icon: "bi-camera", tone: "dz-tone-purple", text: `${s.todo.noPhoto} produto(s) sem foto` },
+    ].filter(Boolean);
+    const last14 = s.series.reduce((a, d) => ({ v: a.v + d.value, o: a.o + d.orders }), { v: 0, o: 0 });
+
+    const kpis = [
+        { icon: "bi-cash-stack", tone: "dz-tone-green", value: formatCurrency(s.revenue), label: "Vendas entregues" },
+        { icon: "bi-hourglass-split", tone: "dz-tone-orange", value: formatCurrency(s.pendingRevenue), label: "Em curso (a receber)" },
+        { icon: "bi-receipt", tone: "dz-tone-blue", value: s.orders, label: "Pedidos no total" },
+        { icon: "bi-star", tone: "dz-tone-purple", value: s.rating ? s.rating.toFixed(1) : "—", label: `${s.reviewCount} avaliação(ões)` },
+    ];
+
+    return (
+        <div className="d-grid gap-3">
+            <div className="dz-page-head mb-0">
+                <div><h1>Painel da loja</h1><p>{s.store.name} · {s.products} produto(s) publicados · {s.views} visita(s) à loja</p></div>
+                <Link to="/seller/products" className="btn btn-dz px-4"><i className="bi bi-plus-lg me-1"></i>Novo produto</Link>
+            </div>
+
+            {!s.store.isActive && <div className="alert alert-danger mb-0"><i className="bi bi-slash-circle me-2"></i>A sua loja está suspensa e os produtos não aparecem aos clientes. Contacte o apoio.</div>}
+
+            <div className="row g-3">
+                {kpis.map((k) => (
+                    <div className="col-6 col-xxl-3" key={k.label}>
+                        <div className="dz-kpi">
+                            <span className={`dz-kpi__icon ${k.tone}`}><i className={`bi ${k.icon}`}></i></span>
+                            <span className="min-w-0"><span className="dz-kpi__value d-block">{k.value}</span><span className="dz-kpi__label">{k.label}</span></span>
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            <section className="dz-panel">
+                <div className="dz-panel__head"><h2><i className="bi bi-list-check me-2"></i>Para fazer</h2></div>
+                {todo.length === 0 ? (
+                    <div className="dz-panel__body text-success small"><i className="bi bi-check2-circle me-1"></i>Está tudo em dia. Bom trabalho!</div>
+                ) : (
+                    <div className="dz-panel__body d-grid gap-2">
+                        {todo.map((t) => (
+                            <Link key={t.text} to={t.to} className="d-flex align-items-center gap-3 text-decoration-none text-body p-2 rounded-3 border">
+                                <span className={`dz-kpi__icon ${t.tone}`} style={{ width: 36, height: 36, fontSize: "1rem" }}><i className={`bi ${t.icon}`}></i></span>
+                                <span className="fw-semibold flex-grow-1">{t.text}</span>
+                                <i className="bi bi-chevron-right text-muted"></i>
+                            </Link>
+                        ))}
+                    </div>
+                )}
+            </section>
+
+            <div className="row g-3">
+                <div className="col-xl-7">
+                    <section className="dz-panel h-100">
+                        <div className="dz-panel__head"><h2>Vendas — últimos 14 dias</h2><small className="text-muted">{last14.o} pedido(s) · {formatCurrency(last14.v)}</small></div>
+                        <div className="dz-panel__body"><SalesChart series={s.series} /></div>
+                    </section>
+                </div>
+                <div className="col-xl-5">
+                    <section className="dz-panel h-100">
+                        <div className="dz-panel__head"><h2>Mais vendidos</h2><Link to="/seller/products" className="small">Produtos</Link></div>
+                        {s.topProducts.length === 0 ? (
+                            <div className="dz-empty py-4"><i className="bi bi-graph-up"></i>Ainda sem vendas.</div>
+                        ) : s.topProducts.map((p, i) => (
+                            <Link key={p.id} to={`/product/${p.id}`} className="d-flex align-items-center gap-2 px-3 py-2 border-bottom text-decoration-none text-body">
+                                <span className="text-muted fw-bold" style={{ width: 16 }}>{i + 1}</span>
+                                <img src={p.image || PLACEHOLDER_IMG} alt="" className="dz-thumb" style={{ width: 36, height: 36 }} />
+                                <span className="small text-truncate flex-grow-1">{p.name}</span>
+                                <span className="text-end small text-nowrap"><strong>{p.sold}</strong> vend.<br /><span className="text-muted">{formatCurrency(p.value)}</span></span>
+                            </Link>
+                        ))}
+                    </section>
+                </div>
+            </div>
+
+            <div className="row g-3">
+                <div className="col-xl-8">
+                    <section className="dz-panel h-100">
+                        <div className="dz-panel__head"><h2>Pedidos recentes</h2><Link to="/seller/orders" className="small">Ver todos</Link></div>
+                        {s.recentOrders.length === 0 ? (
+                            <div className="dz-empty py-4"><i className="bi bi-inbox"></i>Ainda não recebeu pedidos. Partilhe a sua loja!</div>
+                        ) : (
+                            <div className="table-responsive">
+                                <table className="dz-table">
+                                    <tbody>
+                                        {s.recentOrders.map((o) => (
+                                            <tr key={o.id}>
+                                                <td><Link to="/seller/orders" className="fw-bold">#{o.id}</Link><small className="d-block text-muted">{formatDateTime(o.createdAt)}</small></td>
+                                                <td><div>{o.customerName}</div><small className="text-muted text-truncate d-inline-block" style={{ maxWidth: 220 }}>{o.items.map((i) => `${i.quantity}× ${i.productName}`).join(", ")}</small></td>
+                                                <td className="text-end fw-semibold">{formatCurrency(o.total)}</td>
+                                                <td className="text-end"><StatusBadge status={o.status} short /></td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
+                    </section>
+                </div>
+                <div className="col-xl-4">
+                    <section className="dz-panel h-100">
+                        <div className="dz-panel__head"><h2>Stock baixo</h2></div>
+                        {s.lowStock.length === 0 ? (
+                            <div className="dz-panel__body small text-success"><i className="bi bi-check2-circle me-1"></i>Stock em dia.</div>
+                        ) : s.lowStock.map((p) => (
+                            <div key={p.id} className="d-flex align-items-center gap-2 px-3 py-2 border-bottom">
+                                <img src={p.image || PLACEHOLDER_IMG} alt="" className="dz-thumb" style={{ width: 36, height: 36 }} />
+                                <span className="small text-truncate flex-grow-1">{p.name}</span>
+                                <span className={`dz-status ${p.stock <= 0 ? "dz-tone-red" : "dz-tone-orange"}`}>{p.stock <= 0 ? "Esgotado" : `${p.stock} un.`}</span>
+                            </div>
+                        ))}
+                    </section>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+export default SellerDashboard;

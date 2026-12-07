@@ -136,6 +136,10 @@ export class XHR {
             credentials: requestOptions.credentials,
             responseType: requestOptions.responseType,
             timeout: requestOptions.timeout,
+            // flags internas usadas pelos interceptors (refresh de sessão)
+            _isRefresh: requestOptions._isRefresh,
+            _retried: requestOptions._retried,
+            _csrfRetried: requestOptions._csrfRetried,
         };
 
         // ===== Request interceptors =====

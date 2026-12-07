@@ -14,28 +14,41 @@ export function Chat() {
     const [loading, setLoading] = useState(true);
     const scrollRef = useRef();
 
-    // Mock partner info (In real app, fetch this)
-    const partner = {
-        name: "Vendedor da Loja",
-        status: "online",
+    // Real partner info state
+    const [partner, setPartner] = useState({
+        name: "Carregando...",
+        status: "offline",
         avatar: null
+    });
+
+    const fetchPartner = async () => {
+        try {
+            const res = await api.get(`/users/${partnerId}`);
+            if (res && res.data) {
+                setPartner({
+                    name: res.data.name,
+                    status: "online",
+                    avatar: null
+                });
+            }
+        } catch (error) {
+            console.error("Erro ao buscar detalhes do parceiro:", error);
+            setPartner({
+                name: "Usuário",
+                status: "offline",
+                avatar: null
+            });
+        }
     };
 
     const fetchMessages = async () => {
         try {
-            // const res = await api.get(/chat/history/${partnerId});
-            // setMessages(res.data);
-
-            // Mock Data for UI Dev
-            if (messages.length === 0) {
-                setMessages([
-                    { id: 1, senderId: parseInt(partnerId), message: "Olá! Como posso ajudar com o Samsung S24?", createdAt: new Date(Date.now() - 3600000).toISOString(), read: true },
-                    { id: 2, senderId: user.id, message: "Ainda está disponível na cor preta?", createdAt: new Date(Date.now() - 3500000).toISOString(), read: true },
-                    { id: 3, senderId: parseInt(partnerId), message: "Sim, temos 2 unidades em stock. Podemos entregar hoje.", createdAt: new Date(Date.now() - 3400000).toISOString(), read: false },
-                ]);
+            const res = await api.get(`/chat/history/${partnerId}`);
+            if (res && res.data) {
+                setMessages(res.data);
             }
         } catch (error) {
-            console.error(error);
+            console.error("Erro ao buscar histórico de mensagens:", error);
         } finally {
             setLoading(false);
         }
@@ -43,6 +56,7 @@ export function Chat() {
 
     useEffect(() => {
         if (partnerId) {
+            fetchPartner();
             fetchMessages();
             const interval = setInterval(fetchMessages, 5000);
             return () => clearInterval(interval);
@@ -57,21 +71,28 @@ export function Chat() {
         e.preventDefault();
         if (!newMessage.trim()) return;
 
+        const messageToSend = newMessage;
+        setNewMessage("");
+
         const optimisticMsg = {
             id: Date.now(),
             senderId: user.id,
-            message: newMessage,
+            message: messageToSend,
             createdAt: new Date().toISOString(),
             read: false
         };
 
-        setMessages([...messages, optimisticMsg]);
-        setNewMessage("");
+        // Add optimistically first
+        setMessages(prev => [...prev, optimisticMsg]);
 
         try {
-            // await api.post('/chat/send', { receiverId: partnerId, message: newMessage });
+            const res = await api.post('/chat/send', { receiverId: partnerId, message: messageToSend });
+            if (res && res.data) {
+                // Replace optimistic message with actual DB message or update it
+                setMessages(prev => prev.map(m => m.id === optimisticMsg.id ? res.data : m));
+            }
         } catch (error) {
-            console.error("Failed to send");
+            console.error("Failed to send message:", error);
         }
     };
 

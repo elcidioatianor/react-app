@@ -15,38 +15,18 @@ export default defineConfig({
     ],
     server: {
         port: 5173,
-        proxy: {
-            '/api': {
-                target: 'http://localhost:3001',
-                changeOrigin: true,
-                secure: false
-            },
-            '/auth': {
-                target: 'http://localhost:3001',
-                changeOrigin: true,
-                secure: false
-            },
-            '/products': {
-                target: 'http://localhost:3001',
-                changeOrigin: true,
-                secure: false
-            },
-            '/orders': {
-                target: 'http://localhost:3001',
-                changeOrigin: true,
-                secure: false
-            },
-            '/chat': {
-                target: 'http://localhost:3001',
-                changeOrigin: true,
-                secure: false
-            },
-            '/stores': {
-                target: 'http://localhost:3001',
-                changeOrigin: true,
-                secure: false
-            }
-        },
+        // Navegações do browser (Accept: text/html) são servidas pela SPA; só as chamadas XHR vão para a API
+        proxy: Object.fromEntries(
+            ["/api", "/auth", "/products", "/orders", "/chat", "/stores", "/users", "/profile","/account","/shipping","/courier","/admin","/uploads","/content","/logistics"].map((p) => [
+                p,
+                {
+                    target: 'http://localhost:3001',
+                    changeOrigin: true,
+                    secure: false,
+                    bypass: (req) => (req.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+                },
+            ])
+        ),
         headers: {
             'Cache-Control': 'no-store'
         },

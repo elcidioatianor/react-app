@@ -1,256 +1,252 @@
-import { useState, useEffect } from "react";
-import { useApi } from "../../hooks/useApi";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Modal } from "react-bootstrap";
+import { useLoader } from "../../hooks/useLoader";
+import { http, errorMessage } from "../../services/api";
 import { useNotification } from "../../contexts/NotificationContext";
-import { Container, Row, Col, Card, Table, Button, Modal, Form, Badge, InputGroup } from "react-bootstrap";
-import {
-    Plus,
-    Search,
-    PencilSquare,
-    Trash,
-    ThreeDotsVertical,
-    Image as ImageIcon
-} from "react-bootstrap-icons";
+import { ImageUploader } from "../../components/ImageUploader";
+import { formatCurrency } from "../../services/format";
+import { CATEGORIES, PLACEHOLDER_IMG } from "../../constants/catalog";
 
-export function ProductManager() {
-    const api = useApi();
-    const { addNotification } = useNotification();
+const EMPTY_FORM = { name: "", price: "", discount: "", category: CATEGORIES[0].name, stock: "", description: "", images: [], variations: "", isActive: true };
 
-    // State
-    const [products, setProducts] = useState([]);
-    const [loading, setLoading] = useState(true);
-    const [showModal, setShowModal] = useState(false);
-    const [editingProduct, setEditingProduct] = useState(null);
-    const [searchTerm, setSearchTerm] = useState("");
+const FILTERS = [
+    { key: "all", label: "Todos", match: () => true },
+    { key: "active", label: "Publicados", match: (p) => p.isActive },
+    { key: "hidden", label: "Ocultos", match: (p) => !p.isActive },
+    { key: "low", label: "Stock baixo", match: (p) => p.stock > 0 && p.stock <= 5 },
+    { key: "out", label: "Esgotados", match: (p) => p.stock <= 0 },
+];
 
-    // Form State
-    const [formData, setFormData] = useState({
-        name: "",
-        price: "",
-        category: "Tecnologia",
-        stock: "",
-        description: "",
-        image: ""
-    });
-
-    useEffect(() => {
-        loadProducts();
-    }, []);
-
-    const loadProducts = async () => {
-        try {
-            const res = await api.get('/products/my-products');
-            setProducts(res.data);
-            setLoading(false);
-        } catch (error) {
-            console.error(error);
-            addNotification("Erro ao carregar produtos", "error");
-            setLoading(false);
-        }
-    };
-
-    const handleInput = (e) => {
-        setFormData({ ...formData, [e.target.name]: e.target.value });
-    };
-
-    const handleSave = async () => {
-        try {
-            const payload = {
-                ...formData,
-                stock: parseInt(formData.stock),
-                price: parseFloat(formData.price),
-                images: formData.image ? [formData.image] : [],
-                variations: [],
-                isActive: true
-            };
-
-            if (editingProduct) {
-                await api.put(`/products/${editingProduct.id}`, payload);
-                addNotification("Produto atualizado!", "success");
-            } else {
-                await api.post('/products', payload);
-                addNotification("Produto criado com sucesso!", "success");
-            }
-
-            handleCloseModal();
-            loadProducts();
-        } catch (error) {
-            console.error(error);
-            addNotification("Erro ao salvar produto", "error");
-        }
-    };
-
-    const handleDelete = async (id) => {
-        if (window.confirm("Tem certeza que deseja apagar este produto?")) {
-            try {
-                await api.delete(`/products/${id}`);
-                addNotification("Produto removido.", "success");
-                setProducts(products.filter(p => p.id !== id));
-            } catch (error) {
-                addNotification("Erro ao remover produto", "error");
-            }
-        }
-    };
-
-    const openModal = (product = null) => {
-        if (product) {
-            setEditingProduct(product);
-            const img = product.images && Array.isArray(product.images) ? product.images[0] :
-                (product.images ? JSON.parse(product.images)[0] : "");
-            setFormData({
-                name: product.name,
-                price: product.price,
-                category: product.category,
-                stock: product.stock,
-                description: product.description || "",
-                image: img
-            });
-        } else {
-            setEditingProduct(null);
-            setFormData({ name: "", price: "", category: "Tecnologia", stock: "", description: "", image: "" });
-        }
-        setShowModal(true);
-    };
-
-    const handleCloseModal = () => setShowModal(false);
-
-    // Filter Logic
-    const filteredProducts = products.filter(p =>
-        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        p.category.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+function ProductForm({ value, onChange, errors }) {
+    const set = (k) => (e) => onChange({ ...value, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value });
+    const price = parseFloat(value.price) || 0;
+    const discount = parseFloat(value.discount) || 0;
+    const final = Math.max(0, price - discount);
+    const pct = price > 0 && discount > 0 ? Math.round((discount / price) * 100) : 0;
 
     return (
-        <Container fluid className="px-0">
-            <div className="d-flex justify-content-between align-items-center mb-4">
-                <h4 className="fw-bold mb-0">Meus Produtos</h4>
-                <Button variant="primary" className="d-flex align-items-center gap-2 bg-dubaning-orange border-0" onClick={() => openModal()}>
-                    <Plus size={20} /> Novo Produto
-                </Button>
-            </div>
+        <div>
+            <section className="dz-form-section">
+                <h3>Fotos do produto <span className="text-danger">*</span></h3>
+                <ImageUploader value={value.images} onChange={(images) => onChange({ ...value, images })} folder="products" error={errors.images} />
+            </section>
 
-            <Card className="border-0 shadow-sm">
-                <Card.Body>
-                    <div className="mb-4">
-                        <InputGroup>
-                            <InputGroup.Text className="bg-white border-end-0">
-                                <Search className="text-muted" />
-                            </InputGroup.Text>
-                            <Form.Control
-                                placeholder="Pesquisar por nome ou categoria..."
-                                className="border-start-0 ps-0"
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                            />
-                        </InputGroup>
-                    </div>
+            <section className="dz-form-section row g-3">
+                <h3 className="col-12 mb-0">Informação</h3>
+                <div className="col-12">
+                    <label className="form-label small fw-semibold" htmlFor="p-name">Nome do produto <span className="text-danger">*</span></label>
+                    <input id="p-name" className={`form-control ${errors.name ? "is-invalid" : ""}`} value={value.name} onChange={set("name")} maxLength={120} placeholder="Ex.: Capulana de algodão 2 m, padrão tradicional" />
+                    <div className="d-flex justify-content-between"><div className="invalid-feedback d-block">{errors.name}</div><small className="text-muted">{value.name.length}/120</small></div>
+                </div>
+                <div className="col-md-6">
+                    <label className="form-label small fw-semibold" htmlFor="p-cat">Categoria</label>
+                    <select id="p-cat" className="form-select" value={value.category} onChange={set("category")}>
+                        {!CATEGORIES.some((c) => c.name === value.category) && <option>{value.category}</option>}
+                        {CATEGORIES.map((c) => <option key={c.slug} value={c.name}>{c.name}</option>)}
+                    </select>
+                </div>
+                <div className="col-md-6">
+                    <label className="form-label small fw-semibold" htmlFor="p-var">Variações <span className="text-muted fw-normal">(separadas por vírgula)</span></label>
+                    <input id="p-var" className="form-control" value={value.variations} onChange={set("variations")} placeholder="Ex.: P, M, G ou Azul, Vermelho" />
+                </div>
+                <div className="col-12">
+                    <label className="form-label small fw-semibold" htmlFor="p-desc">Descrição</label>
+                    <textarea id="p-desc" className="form-control" rows={4} value={value.description} onChange={set("description")} placeholder="Material, medidas, estado (novo/usado), garantia, o que vem na caixa…" />
+                </div>
+            </section>
 
-                    <div className="table-responsive">
-                        <Table hover className="align-middle">
-                            <thead className="bg-light">
-                                <tr>
-                                    <th className="border-0 ps-3">Produto</th>
-                                    <th className="border-0">Categoria</th>
-                                    <th className="border-0">Preço</th>
-                                    <th className="border-0 text-center">Estoque</th>
-                                    <th className="border-0 text-center">Status</th>
-                                    <th className="border-0 text-end pe-3">Ações</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {loading ? (
-                                    <tr><td colSpan="6" className="text-center py-5">Carregando...</td></tr>
-                                ) : filteredProducts.length === 0 ? (
-                                    <tr><td colSpan="6" className="text-center py-5 text-muted">Nenhum produto encontrado.</td></tr>
-                                ) : (
-                                    filteredProducts.map(p => (
-                                        <tr key={p.id}>
-                                            <td className="ps-3">
-                                                <div className="d-flex align-items-center gap-3">
-                                                    <div className="bg-light rounded p-1 border">
-                                                        <img
-                                                            src={(p.images && Array.isArray(p.images) && p.images[0]) || (p.images && JSON.parse(p.images)[0]) || "https://via.placeholder.com/50"}
-                                                            alt=""
-                                                            style={{ width: 40, height: 40, objectFit: 'cover' }}
-                                                        />
-                                                    </div>
-                                                    <span className="fw-bold text-dark">{p.name}</span>
-                                                </div>
-                                            </td>
-                                            <td><Badge bg="light" text="dark" className="border">{p.category}</Badge></td>
-                                            <td className="fw-bold">{p.price.toLocaleString()} MT</td>
-                                            <td className="text-center">{p.stock}</td>
-                                            <td className="text-center">
-                                                <Badge bg={p.stock > 0 ? 'success' : 'danger'} className="bg-opacity-10 text-capitalize" style={{ color: p.stock > 0 ? 'green' : 'red' }}>
-                                                    {p.stock > 0 ? 'Ativo' : 'Esgotado'}
-                                                </Badge>
-                                            </td>
-                                            <td className="text-end pe-3">
-                                                <Button variant="link" className="text-primary p-1" onClick={() => openModal(p)}>
-                                                    <PencilSquare />
-                                                </Button>
-                                                <Button variant="link" className="text-danger p-1" onClick={() => handleDelete(p.id)}>
-                                                    <Trash />
-                                                </Button>
-                                            </td>
-                                        </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </Table>
+            <section className="dz-form-section row g-3">
+                <h3 className="col-12 mb-0">Preço e stock</h3>
+                <div className="col-6 col-md-4">
+                    <label className="form-label small fw-semibold" htmlFor="p-price">Preço (MT) <span className="text-danger">*</span></label>
+                    <input id="p-price" type="number" min="0" step="1" inputMode="numeric" className={`form-control ${errors.price ? "is-invalid" : ""}`} value={value.price} onChange={set("price")} />
+                    <div className="invalid-feedback">{errors.price}</div>
+                </div>
+                <div className="col-6 col-md-4">
+                    <label className="form-label small fw-semibold" htmlFor="p-disc">Desconto (MT)</label>
+                    <input id="p-disc" type="number" min="0" step="1" inputMode="numeric" className={`form-control ${errors.discount ? "is-invalid" : ""}`} value={value.discount} onChange={set("discount")} placeholder="0" />
+                    <div className="invalid-feedback">{errors.discount}</div>
+                </div>
+                <div className="col-6 col-md-4">
+                    <label className="form-label small fw-semibold" htmlFor="p-stock">Stock</label>
+                    <input id="p-stock" type="number" min="0" step="1" inputMode="numeric" className="form-control" value={value.stock} onChange={set("stock")} placeholder="0" />
+                </div>
+                {price > 0 && (
+                    <div className="col-12">
+                        <div className="p-2 px-3 rounded-3 small d-flex flex-wrap gap-3" style={{ background: "var(--dz-orange-50)" }}>
+                            <span>O cliente paga <strong style={{ color: "var(--dz-orange)" }}>{formatCurrency(final)}</strong>{pct > 0 && <span className="badge bg-danger ms-2">-{pct}%</span>}</span>
+                            <span className="text-muted">Recebe ≈ {formatCurrency(final * 0.92)} após comissão de 8%</span>
+                        </div>
                     </div>
-                </Card.Body>
-            </Card>
+                )}
+            </section>
 
-            {/* Product Modal */}
-            <Modal show={showModal} onHide={handleCloseModal} centered>
-                <Modal.Header closeButton className="border-0">
-                    <Modal.Title className="fw-bold">{editingProduct ? 'Editar Produto' : 'Novo Produto'}</Modal.Title>
-                </Modal.Header>
-                <Modal.Body className="px-4 pb-4">
-                    <Form>
-                        <Form.Group className="mb-3">
-                            <Form.Label className="small fw-bold text-muted">Nome do Produto</Form.Label>
-                            <Form.Control type="text" name="name" value={formData.name} onChange={handleInput} />
-                        </Form.Group>
-                        <Row>
-                            <Col md={6}>
-                                <Form.Group className="mb-3">
-                                    <Form.Label className="small fw-bold text-muted">Preço (MT)</Form.Label>
-                                    <Form.Control type="number" name="price" value={formData.price} onChange={handleInput} />
-                                </Form.Group>
-                            </Col>
-                            <Col md={6}>
-                                <Form.Group className="mb-3">
-                                    <Form.Label className="small fw-bold text-muted">Estoque</Form.Label>
-                                    <Form.Control type="number" name="stock" value={formData.stock} onChange={handleInput} />
-                                </Form.Group>
-                            </Col>
-                        </Row>
-                        <Form.Group className="mb-3">
-                            <Form.Label className="small fw-bold text-muted">Categoria</Form.Label>
-                            <Form.Select name="category" value={formData.category} onChange={handleInput}>
-                                <option>Tecnologia</option>
-                                <option>Moda</option>
-                                <option>Casa</option>
-                                <option>Agro</option>
-                            </Form.Select>
-                        </Form.Group>
-                        <Form.Group className="mb-3">
-                            <Form.Label className="small fw-bold text-muted">Descrição</Form.Label>
-                            <Form.Control as="textarea" rows={3} name="description" value={formData.description} onChange={handleInput} />
-                        </Form.Group>
-                        <Form.Group>
-                            <Form.Label className="small fw-bold text-muted">URL da Imagem</Form.Label>
-                            <Form.Control type="text" name="image" value={formData.image} onChange={handleInput} placeholder="https://..." />
-                        </Form.Group>
-                    </Form>
-                    <div className="d-grid mt-4">
-                        <Button variant="primary" className="bg-dubaning-orange border-0" onClick={handleSave}>
-                            Salvar Produto
-                        </Button>
-                    </div>
-                </Modal.Body>
-            </Modal>
-        </Container>
+            <section className="dz-form-section">
+                <div className="form-check form-switch">
+                    <input className="form-check-input" type="checkbox" id="p-active" checked={value.isActive} onChange={set("isActive")} />
+                    <label className="form-check-label" htmlFor="p-active"><strong>Publicado</strong> <span className="text-muted small">— visível na loja e nas pesquisas</span></label>
+                </div>
+            </section>
+        </div>
     );
 }
+
+export function ProductManager() {
+    const { data, loading, error, reload, setData } = useLoader("/products/my-products");
+    const { addNotification } = useNotification();
+    const [editing, setEditing] = useState(null); // { id?, ...form }
+    const [errors, setErrors] = useState({});
+    const [saving, setSaving] = useState(false);
+    const [q, setQ] = useState("");
+    const [filter, setFilter] = useState("all");
+
+    const open = (p) => {
+        setErrors({});
+        setEditing(p ? {
+            id: p.id, name: p.name, price: p.price, discount: p.discount || "", category: p.category, stock: p.stock,
+            description: p.description || "", images: p.images || [], variations: (p.variations || []).join(", "), isActive: p.isActive !== false,
+        } : { ...EMPTY_FORM });
+    };
+
+    const save = async () => {
+        const f = editing;
+        const price = parseFloat(f.price);
+        const discount = parseFloat(f.discount) || 0;
+        const e = {};
+        if (!f.images.length) e.images = "Adicione pelo menos uma foto.";
+        if (f.name.trim().length < 3) e.name = "Indique o nome do produto.";
+        if (!(price > 0)) e.price = "Preço inválido.";
+        if (discount < 0 || (price > 0 && discount >= price)) e.discount = "Deve ser menor que o preço.";
+        setErrors(e);
+        if (Object.keys(e).length) return;
+
+        setSaving(true);
+        try {
+            const payload = {
+                name: f.name.trim(), description: f.description, category: f.category, price, discount,
+                stock: parseInt(f.stock, 10) || 0, images: f.images,
+                variations: f.variations.split(",").map((v) => v.trim()).filter(Boolean), isActive: f.isActive,
+            };
+            if (f.id) await http.put(`/products/${f.id}`, payload);
+            else await http.post("/products", payload);
+            addNotification(f.id ? "Produto actualizado" : "Produto publicado!", "success");
+            setEditing(null);
+            reload();
+        } catch (err) {
+            addNotification(errorMessage(err, "Erro ao guardar o produto"), "error");
+        } finally {
+            setSaving(false);
+        }
+    };
+
+    const toggleActive = async (p) => {
+        try {
+            await http.put(`/products/${p.id}`, { isActive: !p.isActive });
+            setData((list) => list.map((x) => (x.id === p.id ? { ...x, isActive: !x.isActive } : x)));
+        } catch (err) {
+            addNotification(errorMessage(err, "Não foi possível alterar o estado"), "error");
+        }
+    };
+
+    const remove = async (p) => {
+        if (!window.confirm(`Apagar "${p.name}"? Esta acção não pode ser desfeita.`)) return;
+        try {
+            await http.del(`/products/${p.id}`);
+            setData((list) => list.filter((x) => x.id !== p.id));
+            addNotification("Produto removido", "success");
+        } catch (err) {
+            addNotification(errorMessage(err, "Erro ao remover produto"), "error");
+        }
+    };
+
+    const f = FILTERS.find((x) => x.key === filter);
+    const list = (data || []).filter(f.match).filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()));
+    const noPhoto = (data || []).filter((p) => !p.images?.length).length;
+
+    return (
+        <div>
+            <div className="dz-page-head">
+                <div><h1>Produtos</h1><p>{data ? `${data.length} produto(s) na sua loja` : "Gerir o catálogo da sua loja"}</p></div>
+                <button className="btn btn-dz px-4" onClick={() => open(null)}><i className="bi bi-plus-lg me-1"></i>Novo produto</button>
+            </div>
+
+            {noPhoto > 0 && (
+                <div className="alert alert-warning small d-flex align-items-center gap-2">
+                    <i className="bi bi-camera"></i>{noPhoto} produto(s) sem foto. Produtos com fotos vendem muito mais — edite-os e adicione imagens.
+                </div>
+            )}
+
+            <div className="dz-panel overflow-hidden">
+                <div className="dz-panel__head">
+                    <input type="search" className="form-control form-control-sm" style={{ maxWidth: 260 }} placeholder="Procurar produto" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Procurar produto" />
+                    <div className="dz-account__tabs">
+                        {FILTERS.map((x) => (
+                            <button key={x.key} className={`dz-pill-btn ${filter === x.key ? "active" : ""}`} onClick={() => setFilter(x.key)}>
+                                {x.label} {data && <span className="text-muted">{data.filter(x.match).length}</span>}
+                            </button>
+                        ))}
+                    </div>
+                </div>
+                {error && <div className="alert alert-danger m-3">{error}</div>}
+                <div className="table-responsive">
+                    <table className="dz-table">
+                        <thead><tr><th>Produto</th><th className="text-end">Preço</th><th className="text-end">Stock</th><th className="text-end">Vendidos</th><th>Estado</th><th></th></tr></thead>
+                        <tbody>
+                            {loading && !data ? (
+                                <tr><td colSpan="6" className="text-center py-5"><span className="spinner-border text-secondary" /></td></tr>
+                            ) : list.length === 0 ? (
+                                <tr><td colSpan="6"><div className="dz-empty"><i className="bi bi-box-seam"></i>{data?.length ? "Nenhum produto neste filtro." : "Ainda não tem produtos."}{!data?.length && <div className="mt-3"><button className="btn btn-dz px-4" onClick={() => open(null)}>Publicar o primeiro produto</button></div>}</div></td></tr>
+                            ) : (
+                                list.map((p) => (
+                                    <tr key={p.id}>
+                                        <td>
+                                            <div className="d-flex align-items-center gap-2">
+                                                <div className="position-relative">
+                                                    <img src={p.images?.[0] || PLACEHOLDER_IMG} alt="" className="dz-thumb" style={{ width: 52, height: 52 }} onError={(e) => (e.currentTarget.src = PLACEHOLDER_IMG)} />
+                                                    {p.images?.length > 1 && <span className="badge bg-dark position-absolute bottom-0 end-0" style={{ fontSize: ".6rem" }}>{p.images.length}</span>}
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <Link to={`/product/${p.id}`} className="fw-semibold text-body d-block text-truncate" style={{ maxWidth: 300 }}>{p.name}</Link>
+                                                    <small className="text-muted">{p.category}{p.rating ? <> · <i className="bi bi-star-fill text-warning"></i> {p.rating.toFixed(1)}</> : null}</small>
+                                                    {!p.images?.length && <small className="text-danger d-block"><i className="bi bi-camera me-1"></i>Sem foto</small>}
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td className="text-end">
+                                            <strong>{formatCurrency(p.price - (p.discount || 0))}</strong>
+                                            {p.discount > 0 && <small className="d-block text-muted text-decoration-line-through">{formatCurrency(p.price)}</small>}
+                                        </td>
+                                        <td className={`text-end ${p.stock <= 0 ? "text-danger fw-bold" : p.stock <= 5 ? "text-warning fw-bold" : ""}`}>{p.stock}</td>
+                                        <td className="text-end">{p.sold || 0}</td>
+                                        <td>
+                                            <div className="form-check form-switch mb-0">
+                                                <input className="form-check-input" type="checkbox" checked={p.isActive} onChange={() => toggleActive(p)} id={`act-${p.id}`} />
+                                                <label className="form-check-label small" htmlFor={`act-${p.id}`}>{p.isActive ? "Publicado" : "Oculto"}</label>
+                                            </div>
+                                        </td>
+                                        <td className="text-end text-nowrap">
+                                            <button className="btn btn-sm btn-outline-secondary me-1" onClick={() => open(p)} aria-label={`Editar ${p.name}`}><i className="bi bi-pencil"></i></button>
+                                            <button className="btn btn-sm btn-link text-danger" onClick={() => remove(p)} aria-label={`Apagar ${p.name}`}><i className="bi bi-trash"></i></button>
+                                        </td>
+                                    </tr>
+                                ))
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <Modal show={!!editing} onHide={() => !saving && setEditing(null)} size="lg" centered scrollable backdrop="static">
+                <Modal.Header closeButton><Modal.Title className="h5 fw-bold">{editing?.id ? "Editar produto" : "Novo produto"}</Modal.Title></Modal.Header>
+                <Modal.Body>{editing && <ProductForm value={editing} onChange={(v) => { setEditing(v); if (Object.keys(errors).length) setErrors({}); }} errors={errors} />}</Modal.Body>
+                <Modal.Footer>
+                    <button className="btn btn-light" onClick={() => setEditing(null)} disabled={saving}>Cancelar</button>
+                    <button className="btn btn-dz px-4" onClick={save} disabled={saving}>{saving && <span className="spinner-border spinner-border-sm me-2" />}{editing?.id ? "Guardar alterações" : "Publicar produto"}</button>
+                </Modal.Footer>
+            </Modal>
+        </div>
+    );
+}
+
+export default ProductManager;

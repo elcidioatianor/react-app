@@ -47,3 +47,12 @@ yarn-error.log*
 .idea/
 .vscode/
 *.swp
+
+# Deploy (perfis com segredos, cache e logs)
+.deploy.hostgator*.env
+.deploy-cache*.json
+.deploy-log*.txt
+
+# Credenciais locais (nunca no git)
+CREDENCIAIS.md
+__pycache__/

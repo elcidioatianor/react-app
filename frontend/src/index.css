@@ -1,33 +1,43 @@
 /* Bootstrap overrides and custom styles */
 
-@font-face {
-  font-family: 'Source Sans Pro';
-  /* A unique name for your font */
-  src: url('/fonts/SourceSansPro-Regular.woff2') format('woff2'),
-    url('fonts/MyCustomFont.woff') format('woff');
-  /* Path to font files with format hints */
-  font-display: swap;
-  font-weight: 400;
-  font-style: normal;
-}
-
-@font-face {
-  font-family: 'Source Sans Pro';
-  src: url('/fonts/source-sans-pro-v14-latin-600.woff2') format('woff2'),
-    url('fonts/source-sans-pro-v14-latin-600.woff') format('woff');
-  font-display: swap;
-  font-weight: 600;
-  font-style: normal;
-}
-
-/* Custom Utilities for Bootstrap Migration */
+/* Custom Utilities for Bootstrap Migration and UI/UX Pro Max Design System */
 :root {
   --nav-main-bg: #131921;
   --nav-sub-bg: #232f3e;
-  --dubaning-orange: #FF6000;
-  --bs-primary: #FF6000;
-  /* Override Bootstrap Primary */
+  
+  /* Design Tokens - Vibrant & Block-based */
+  --color-primary: #EA580C;       /* Orange primary */
+  --color-secondary: #F97316;     /* Orange secondary */
+  --color-accent: #2563EB;        /* Blue accent */
+  --color-background: #FFF7ED;    /* Warm light background */
+  --color-foreground: #0F172A;    /* Slate foreground */
+  --color-muted: #FDF4F0;         /* Light muted surface */
+  --color-border: #FCEAE1;        /* Border color */
+  --color-destructive: #DC2626;   /* Red error */
+  --color-ring: #EA580C;          /* Ring color */
+
+  /* Bootstrap Override Map */
+  --bs-primary: #EA580C;
+  --bs-primary-rgb: 234, 88, 12;
+  --bs-secondary: #2563EB;
+  --dubaning-orange: #EA580C;
+
+  /* Spacing Tokens */
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --space-2xl: 48px;
+  --space-3xl: 64px;
+
+  /* Shadow Tokens */
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.1), 0 2px 4px -2px rgba(15, 23, 42, 0.1);
+  --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.1), 0 4px 6px -4px rgba(15, 23, 42, 0.1);
+  --shadow-xl: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 10px 10px -5px rgba(15, 23, 42, 0.15);
 }
+
 
 /* Amazon-style Navbar Colors */
 .bg-nav-main {
@@ -64,28 +74,17 @@ a {
   text-decoration: none;
 }
 
-@font-face {
-  font-family: 'Source Sans Pro';
-  /* A unique name for your font */
-  src: url('/fonts/source-sans-pro-v14-latin-700.woff2') format('woff2'),
-    url('fonts/source-sans-pro-v14-latin-700.woff') format('woff');
-  /* Path to font files with format hints */
-  font-display: swap;
-  font-weight: 700;
-  font-style: normal;
-}
-
-/* Then, apply the font using the defined name */
+/* Apply the Nunito Sans body font */
 body {
-  font-family: 'Source Sans Pro', -apple-system, system-ui, BlinkMacSystemFont, 'SegoeUI', Verdana, Avenir, Helvetica, Arial, Roboto, Oxygen, Ubuntu, sans-serif;
-  /* Include a fallback font */
+  font-family: 'Nunito Sans', -apple-system, system-ui, BlinkMacSystemFont, 'Segoe UI', Verdana, sans-serif;
   line-height: 1.5;
   font-weight: 400;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  background-color: #eee;
+  background-color: var(--color-background);
+  color: var(--color-foreground);
 }
 
 .logo-cont {
@@ -95,44 +94,34 @@ body {
 }
 
 .bg-gradient-primary {
-  background: linear-gradient(135deg, var(--bs-primary) 0%, var(--bs-secondary) 100%);
-}
-
-:root {
-  color-scheme: light;
-  color: rgba(0, 0, 0, 0.87);
-  background-color: #f5f5f5;
-  --bs-primary: #FF6000;
-  /* DUBANING ORANGE */
-  --bs-secondary: #333333;
-  --bs-primary-rgb: 255, 96, 0;
+  background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-secondary) 100%);
 }
 
 input {
-  font-family: 'Source Sans Pro', sans-serif;
+  font-family: 'Nunito Sans', sans-serif;
 }
 
 /* Standard syntax */
 ::placeholder {
-  font-family: 'Source Sans Pro', sans-serif;
+  font-family: 'Nunito Sans', sans-serif;
   opacity: 1;
   /* Fixes Firefox's default opacity */
 }
 
 /* Chrome, Safari, Opera */
 ::-webkit-input-placeholder {
-  font-family: 'Source Sans Pro';
+  font-family: 'Nunito Sans', sans-serif;
 }
 
 /* Firefox 19+ */
 ::-moz-placeholder {
-  font-family: 'Source Sans Pro';
+  font-family: 'Nunito Sans', sans-serif;
   opacity: 1;
 }
 
 /* Internet Explorer 10+ */
 :-ms-input-placeholder {
-  font-family: 'Source Sans Pro';
+  font-family: 'Nunito Sans', sans-serif;
 }
 
 /* src/index.css */
@@ -173,7 +162,8 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: 'Source Sans Pro', sans-serif;
+  font-family: 'Rubik', sans-serif;
+  font-weight: 600;
 }
 
 @media (prefers-color-scheme: light) {
@@ -301,27 +291,114 @@ h6 {
 .line-clamp-2 {
   display: -webkit-box;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 
 /* Category Circle */
 .category-circle {
-    width: 60px;
-    height: 60px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    font-size: 1.75rem;
-    margin: 0 auto 0.75rem auto;
-    color: white;
+  width: 60px;
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 1.75rem;
+  margin: 0 auto 0.75rem auto;
+  color: white;
 }
 
 /* Hero Carousel Caption Styling */
 .hero-caption {
-    background: rgba(0,0,0,0.5);
-    padding: 2rem;
-    border-radius: 1rem;
-    backdrop-filter: blur(5px);
+  background: rgba(0, 0, 0, 0.5);
+  padding: 2rem;
+  border-radius: 1rem;
+  backdrop-filter: blur(5px);
+}
+
+.category-menu {
+  border: 1px solid #dee2e6;
+}
+
+.category-item:hover {
+  background-color: #f8f9fa;
+  border-left: 3px solid var(--dubaning-orange);
+  transition: all 0.2s;
+}
+
+/* Design System Core Component Styles */
+
+/* Primary Button Override */
+.btn-primary {
+  background-color: var(--color-accent) !important;
+  border-color: var(--color-accent) !important;
+  color: var(--color-on-primary) !important;
+  font-family: 'Rubik', sans-serif;
+  font-weight: 600;
+  transition: all 200ms ease-in-out;
+  cursor: pointer !important;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-md);
+}
+
+/* Secondary Button Override */
+.btn-secondary {
+  background-color: transparent !important;
+  color: var(--color-primary) !important;
+  border: 2px solid var(--color-primary) !important;
+  font-family: 'Rubik', sans-serif;
+  font-weight: 600;
+  transition: all 200ms ease-in-out;
+  cursor: pointer !important;
+}
+
+.btn-secondary:hover {
+  background-color: var(--color-primary) !important;
+  color: white !important;
+  transform: translateY(-1px);
+}
+
+/* Inputs Focus Overrides */
+.form-control:focus, .form-select:focus {
+  border-color: var(--color-primary) !important;
+  box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.2) !important;
+}
+
+/* Cards Premium */
+.card-premium {
+  background-color: var(--color-muted);
+  border-radius: 12px;
+  border: 1px solid var(--color-border);
+  box-shadow: var(--shadow-md);
+  transition: all 200ms ease-in-out;
+}
+
+.card-premium:hover {
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-2px);
+}
+
+/* Ensure cursor: pointer for all clickable elements */
+a, button, select, input[type="submit"], input[type="button"], input[type="checkbox"], input[type="radio"], [role="button"], .pointer, .clickable, .cursor-pointer {
+  cursor: pointer !important;
+}
+
+/* Page content wrapper to handle fixed navbar offset consistently */
+.page-content {
+  margin-top: 0 !important;
+}
+
+/* Respect user preference for reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

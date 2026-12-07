@@ -13,7 +13,8 @@ module.exports = {
 	ENOEXIST: 'E804', //401: 'E-mail inválido'
 	EEXIST: 'E805', //409: Email existe
 	EREFRESH_INVALID: 'E807', //401
-	ESSESSION_INVALID: 'E808'
+	ESESSION_INVALID: 'E808',
+	ESUSPENDED: 'E810'
 }
 
 class AuthError extends Error {

@@ -1,367 +1,377 @@
+const crypto = require('crypto')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
-const { User } = require('../database/models')
+const { Op } = require('sequelize')
+const { User, Store, PasswordReset } = require('../database/models')
 const error_codes = require('./errors')
-const { AuthError } = error_codes;
+const { AuthError } = error_codes
+const { normalizePhone, isValidMzPhone, phoneVariants, maskPhone, maskEmail } = require('../lib/phone')
+const notifier = require('../services/notifier')
+const { notify } = require('../services/orderEvents')
 
-const generateAccessToken = (user) => {
-  return jwt.sign(
-    {
-      sub: user.id,
-      role: user.role
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: '15m' } //TODO: MOVER ISTO PARA O .env (15m)
-  )
-}
+const ACCESS_TTL = process.env.JWT_ACCESS_TTL || '15m'
+const REFRESH_TTL_DAYS = 7
+const RESET_CODE_TTL_MIN = 15
+const RESET_MAX_ATTEMPTS = 5
+const PASSWORD_MIN = 8
 
-const generateRefreshToken = (user) => {
-  return jwt.sign(
-    { sub: user.id },
-    process.env.JWT_REFRESH_SECRET,
-    { expiresIn: '7d' }
-  )
-}
+const generateAccessToken = (user) =>
+  jwt.sign({ sub: user.id, role: user.role }, process.env.JWT_SECRET, { expiresIn: ACCESS_TTL })
+
+const generateRefreshToken = (user) =>
+  jwt.sign({ sub: user.id, jti: crypto.randomBytes(8).toString('hex') }, process.env.JWT_REFRESH_SECRET, { expiresIn: `${REFRESH_TTL_DAYS}d` })
 
 const setRefreshToken = (res, refreshToken) => {
   const isProduction = process.env.NODE_ENV === 'production'
-
   res.cookie('refreshToken', refreshToken, {
     httpOnly: true,
     secure: isProduction,
     sameSite: isProduction ? 'strict' : 'Lax',
     path: '/auth/refresh',
-    maxAge: 7 * 24 * 60 * 60 * 1000
+    maxAge: REFRESH_TTL_DAYS * 24 * 60 * 60 * 1000
   })
 }
 
 const getAccessToken = (req) => {
   const authHeader = req.headers.authorization
-
-  if (!authHeader) {
-    throw new Error('Token de acesso não fornecido')
-  }
-
-  const [, accessToken] = authHeader.split(' ');
-
-  return accessToken;
+  if (!authHeader) return null
+  const [, accessToken] = authHeader.split(' ')
+  return accessToken
 }
 
-// middleware requireAuth
-exports.authenticate = (req, res, next) => {
-  console.error('Verificando autenticação (%s)', req.path);
-  try {
-    //passport.authenticate('jwt', { session: false })(req, res, next);
+// Força mínima da senha: 8+ caracteres com letras e números
+function passwordProblem(password) {
+  if (!password || password.length < PASSWORD_MIN) return `A senha deve ter pelo menos ${PASSWORD_MIN} caracteres.`
+  if (!/[A-Za-z]/.test(password) || !/\d/.test(password)) return 'A senha deve conter letras e números.'
+  return null
+}
 
-    const accessToken = getAccessToken(req);
-    if (!accessToken) {
-      return res.status(401).json({ code: error_codes.ENOACCESS })
-    }
-    console.log('Verificando token...')
-    const decoded = jwt.verify(accessToken, process.env.JWT_SECRET);
-    //APENAS ARMAZENAMOS ID & ROLE:
-    //ID: BUSCAR USUÁRIO EM QUALQUER MIDDLEWARE SUBSEQUENTE QUE PRECISAR
-    //ROLE: PERMITIR/RECUSAR ACESSO A RECURSOS EM MIDDLEWARES SUBSEQUENTES 
-    req.payload = decoded // { sub, role }
+async function findByCredential(credential) {
+  const value = String(credential || '').trim()
+  if (!value) return null
+  if (value.includes('@')) return User.findOne({ where: { email: value.toLowerCase() } })
+  return User.findOne({ where: { phone: { [Op.in]: phoneVariants(value) } } })
+}
+
+async function startSession(res, user) {
+  const accessToken = generateAccessToken(user)
+  const refreshToken = generateRefreshToken(user)
+  user.refreshTokenHash = await bcrypt.hash(refreshToken, 10)
+  user.lastLoginAt = new Date()
+  user.isActive = true
+  await user.save()
+  setRefreshToken(res, refreshToken)
+  return accessToken
+}
+
+async function publicUser(user) {
+  const store = user.role === 'seller' || user.role === 'admin'
+    ? await Store.findOne({ where: { ownerId: user.id }, attributes: ['id', 'name', 'logoUrl', 'verified'] })
+    : null
+  return { ...user.toSafeJSON(), store }
+}
+
+// middleware legado (rotas novas usam middleware/auth.js)
+exports.authenticate = (req, res, next) => {
+  try {
+    const accessToken = getAccessToken(req)
+    if (!accessToken) return res.status(401).json({ code: error_codes.ENOACCESS })
+    req.payload = jwt.verify(accessToken, process.env.JWT_SECRET)
     next()
-  } catch (err) {
-    console.log('Erro na verificação: ' + err.message)
-    return res.status(401).json({ code: error_codes.EACCESS_EXPIRED }) //'Token inválido ou expirado'
+  } catch {
+    return res.status(401).json({ code: error_codes.EACCESS_EXPIRED })
   }
 }
 
 exports.register = async (req, res) => {
-  const error = new AuthError(error_codes.EREGISTER)
-  let status = 500;
   try {
-    const { name, phone, email, password, role } = req.body
+    const { name, phone, email, password } = req.body
+    // Só é possível registar como cliente ou vendedor; admin/estafeta são criados pela administração
+    const role = req.body.role === 'seller' ? 'seller' : 'client'
 
-    if (!name || !phone || !password) {//400 (Bad Request)
-      error.code = error_codes.ENOCREDENTIALS;
-      status = 400;
-
-      throw error; //'Campos obrigatórios'
+    if (!name || !phone || !password) {
+      return res.status(400).json({ code: error_codes.ENOCREDENTIALS, message: 'Preencha nome, telefone e senha.' })
     }
-
-    const exists = await User.findOne({
-      where: { phone }
-    })
-
-    if (exists) {
-      error.code = error_codes.EEXIST;
-      status = 409;
-      throw error;
+    if (!isValidMzPhone(phone)) {
+      return res.status(400).json({ code: error_codes.ENOCREDENTIALS, message: 'Número de telemóvel moçambicano inválido.' })
     }
+    const weak = passwordProblem(password)
+    if (weak) return res.status(400).json({ code: error_codes.ENOCREDENTIALS, message: weak })
 
-    if (email) {
-      const emailExists = await User.findOne({ where: { email } });
-      if (emailExists) {
-        error.code = error_codes.EEXIST;
-        status = 409;
-        throw error;
-      }
+    if (await User.findOne({ where: { phone: { [Op.in]: phoneVariants(phone) } } })) {
+      return res.status(409).json({ code: error_codes.EEXIST, message: 'Já existe uma conta com este telefone.' })
     }
-
-    const hashedPassword = await bcrypt.hash(password, 10)
+    const normalizedEmail = email ? String(email).trim().toLowerCase() : null
+    if (normalizedEmail && await User.findOne({ where: { email: normalizedEmail } })) {
+      return res.status(409).json({ code: error_codes.EEXIST, message: 'Já existe uma conta com este e-mail.' })
+    }
 
     const user = await User.create({
-      name,
-      phone,
-      email: email || null,
-      password: hashedPassword,
-      role: role
+      name: String(name).trim(),
+      phone: normalizePhone(phone),
+      email: normalizedEmail,
+      password: await bcrypt.hash(password, 10),
+      role,
     })
 
-    //LOGAR USUÁRIO IMEDIATAMENTE 
-    const accessToken = generateAccessToken(user)
-    const refreshToken = generateRefreshToken(user)
-
-    // Ideal: salvar HASH do refresh token
-    user.refreshTokenHash = await bcrypt.hash(refreshToken, 10)
-    user.lastLoginAt = new Date()
-    user.isActive = true;
-
-    await user.save()
-    //Enviar refreshToken no header
-    setRefreshToken(res, refreshToken)
-
-    return res.status(201).json({//201
-      message: 'Usuário criado com sucesso',
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email
-      },
-      accessToken
+    const accessToken = await startSession(res, user)
+    await notify(user.id, {
+      type: 'system',
+      title: `Bem-vindo à DUBANING, ${user.name.split(' ')[0]}!`,
+      body: role === 'seller' ? 'Crie a sua loja e publique o primeiro produto.' : 'Explore milhares de produtos de vendedores em todo o Moçambique.',
+      link: role === 'seller' ? '/seller/onboarding' : '/',
     })
+
+    return res.status(201).json({ message: 'Conta criada com sucesso', user: await publicUser(user), accessToken })
   } catch (err) {
     console.error(err)
-    return res.status(status).json({ code: error.code })
+    return res.status(500).json({ code: error_codes.EREGISTER, message: 'Erro ao criar conta.' })
   }
 }
 
 exports.login = async (req, res) => {
-  const error = new AuthError(error_codes.ELOGIN)
-  let status = 500;
   try {
     const { credential, password } = req.body
-
-    // Determinar se credential é email ou telefone
-    const isEmail = credential.includes('@');
-    const whereClause = isEmail ? { email: credential } : { phone: credential };
-
-    const user = await User.findOne({ where: whereClause })
-
-    if (!user) {//401
-      error.code = error_codes.ENOEXIST;
-      status = 401;
-
-      throw error;
+    if (!credential || !password) {
+      return res.status(400).json({ code: error_codes.ENOCREDENTIALS, message: 'Indique telefone/e-mail e senha.' })
+    }
+    const user = await findByCredential(credential)
+    // Mensagem genérica: não revelar se a conta existe
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+      return res.status(401).json({ code: error_codes.EPASSWD_INCORRECT, message: 'Credenciais inválidas.' })
+    }
+    if (user.isSuspended) {
+      return res.status(403).json({ code: error_codes.ESUSPENDED, message: 'Conta suspensa. Contacte o apoio ao cliente.' })
     }
 
-    const match = await bcrypt.compare(password, user.password)
-
-    if (!match) {//401
-      error.code = error_codes.EPASSWD_INCORRECT;
-      status = 401;
-
-      throw error;
-    }
-
-    const accessToken = generateAccessToken(user)
-    const refreshToken = generateRefreshToken(user)
-
-    // Ideal: salvar HASH do refresh token
-    user.refreshTokenHash = await bcrypt.hash(refreshToken, 10)
-    user.lastLoginAt = new Date()
-    user.isActive = true;
-
-    await user.save()
-
-    setRefreshToken(res, refreshToken)
-    return res.json({
-      user: {
-        id: user.id,
-        name: user.name,
-        email: user.email,
-        role: user.role
-      },
-      accessToken,
-      //refreshToken
-    })
+    const accessToken = await startSession(res, user)
+    return res.json({ user: await publicUser(user), accessToken })
   } catch (err) {
     console.error(err)
-    return res.status(status).json({ code: error.code })
+    return res.status(500).json({ code: error_codes.ELOGIN, message: 'Erro ao iniciar sessão.' })
   }
 }
 
-exports.refresh = async (req, res) => {//TODO: REFATORAR DEPOIS
-
-  if (req.headers.origin !== 'http://localhost:5173') {
+exports.refresh = async (req, res) => {
+  const allowed = (process.env.CLIENT_ORIGIN || 'http://localhost:5173').split(',')
+  if (req.headers.origin && !allowed.includes(req.headers.origin)) {
     return res.status(403).end()
   }
 
-  const error = new AuthError(error_codes.EREFRESH)
-  let status = 500;
+  const fail = (code, message) => res.status(401).json({ code, message })
+  const refreshToken = req.cookies.refreshToken
+  if (!refreshToken) return fail(error_codes.ENOREFRESH, 'Sessão inexistente.')
+
+  let payload
+  try {
+    payload = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET)
+  } catch {
+    return fail(error_codes.EREFRESH_INVALID, 'Sessão expirada.')
+  }
 
   try {
-    //const { refreshToken } = req.body
-
-    const refreshToken = req.cookies.refreshToken;
-
-    console.log('refresh: ' + refreshToken)
-
-    if (!refreshToken) {
-      error.code = error_codes.ENOREFRESH;
-      status = 401;
-
-      throw error;//'Refresh token ausente'
-    }
-
-    // 1️⃣ Verificar refresh token
-    let payload;
-    try {
-      payload = jwt.verify(
-        refreshToken,
-        process.env.JWT_REFRESH_SECRET
-      )
-    } catch (err) {
-      error.code = error_codes.EREFRESH_INVALID;
-      status = 401;
-      console.log('Erro ao verificar refresh: ' + err.message)
-      throw error;//'Refresh token inválido ou expirado'
-    }
-
-    // 2️⃣ Buscar usuário
     const user = await User.findByPk(payload.sub)
-
-    if (!user) {
-      error.code = error_codes.ESESSION_INVALID;
-      status = 401;
-      console.log('Sessão inválida: usuário do token não encontrado')
-      throw error; // 'Sessão inválida'
-    }
-    if (!user.refreshTokenHash) {
-      error.code = error_codes.ESESSION_INVALID;
-      status = 401;
-      console.log('Sessão inválida: token hash não encontrado')
-      throw error; // 'Sessão inválida'
+    if (!user || !user.refreshTokenHash || user.isSuspended) {
+      return fail(error_codes.ESESSION_INVALID, 'Sessão inválida.')
     }
 
-    try {
-      // 3️⃣ Comparar hash do refresh token
-      const isValid = await bcrypt.compare(
-        refreshToken,
-        user.refreshTokenHash
-      )
-
-      if (!isValid) {
-        // Possível token reuse attack
-        user.refreshTokenHash = null
-        user.isActive = false;
-
-        await user.save()
-        error.code = error_codes.EREFRESH_INVALID;
-        status = 401;
-        console.error('Refresh token reutilizado ou comprometido')
-        throw error; //'Refresh token reutilizado ou comprometido'
-      }
-    } catch (err) {
-      console.error('Erro ao verificar refresh: ' + err.message)
+    const isValid = await bcrypt.compare(refreshToken, user.refreshTokenHash)
+    if (!isValid) {
+      // Token já rodado foi reutilizado: possível roubo de sessão → terminar todas as sessões
+      user.refreshTokenHash = null
+      user.isActive = false
+      await user.save()
+      res.clearCookie('refreshToken', { path: '/auth/refresh' })
+      return fail(error_codes.EREFRESH_INVALID, 'Sessão inválida.')
     }
-    // 4️⃣ Gerar novo access token
-    const newAccessToken = generateAccessToken(user)
 
-    // 5️⃣ (Opcional, recomendado) ROTATION do refresh token
-    // ─────────────────────────────────────────────
-    const newRefreshToken = generateRefreshToken(user)
-
-    user.refreshTokenHash = await bcrypt.hash(newRefreshToken, 10)
-    user.lastLoginAt = new Date();
-    user.isActive = true;
-
-    await user.save()
-
-    setRefreshToken(res, newRefreshToken);
-    console.log('new access token: ' + newAccessToken)
-    return res.json({//200
-      accessToken: newAccessToken,
-      //refreshToken: newRefreshToken
-    })
-
-    // 6️⃣ Sem rotação (mais simples)
-    //return res.json({
-    //accessToken: newAccessToken
-    //})
-
+    const accessToken = await startSession(res, user)
+    return res.json({ accessToken })
   } catch (err) {
-    console.error('Refresh error: ' + err.code || err.message)
-    //console.log(err)
-
-    //Erro interno ao renovar sessão'
-    return res.status(status).json({ code: err.code })
+    console.error('Refresh error:', err)
+    return res.status(500).json({ code: error_codes.EREFRESH })
   }
 }
 
 exports.profile = async (req, res) => {
   try {
-    let user = await User.findByPk(req.payload.sub);
-    res.json(user);
+    const user = await User.findByPk(req.user.id)
+    res.json(await publicUser(user))
   } catch (err) {
     console.error(err)
-    res.status(500).json({
-      code: error_codes.EINTERNAL //Erro ao carregar dados do usuário"
-    })
+    res.status(500).json({ code: error_codes.EINTERNAL })
   }
 }
 
-//Invalidar refresh token
-exports.logout = async (req, res) => {
+// PUT /auth/profile — dados pessoais
+exports.updateProfile = async (req, res) => {
   try {
-    let accessToken = getAccessToken(req);
+    const user = await User.findByPk(req.user.id)
+    const { name, email, avatarUrl } = req.body
 
-    if (!accessToken) {
-      return res.status(401).json({
-        code: error_codes.ENOACCESS
-      })//'Acess token não existe'
+    if (name !== undefined) {
+      if (String(name).trim().length < 2) return res.status(400).json({ message: 'Nome inválido.' })
+      user.name = String(name).trim()
     }
-
-    const user = await User.findByPk(req.user.sub)
-
-    if (!user) {
-      // idempotente → não revela estado
-      return res.status(204).end()
+    if (email !== undefined) {
+      const normalized = email ? String(email).trim().toLowerCase() : null
+      if (normalized && normalized !== user.email) {
+        if (await User.findOne({ where: { email: normalized, id: { [Op.ne]: user.id } } })) {
+          return res.status(409).json({ message: 'Este e-mail já está associado a outra conta.' })
+        }
+      }
+      user.email = normalized
     }
-
-    // Invalida refresh token
-    user.refreshTokenHash = null
-    user.isActive = false;
+    if (avatarUrl !== undefined) user.avatarUrl = avatarUrl || null
 
     await user.save()
+    res.json(await publicUser(user))
+  } catch (err) {
+    if (err.name === 'SequelizeValidationError') return res.status(400).json({ message: 'Dados inválidos: verifique o e-mail.' })
+    console.error(err)
+    res.status(500).json({ message: 'Erro ao actualizar perfil.' })
+  }
+}
 
-    res.clearCookie("refreshToken");
-    res.clearCookie("csrfToken");
+// PUT /auth/password — alterar senha com a senha actual
+exports.changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body
+    const user = await User.findByPk(req.user.id)
+    if (!currentPassword || !(await bcrypt.compare(currentPassword, user.password))) {
+      return res.status(400).json({ message: 'A senha actual está incorrecta.' })
+    }
+    const weak = passwordProblem(newPassword)
+    if (weak) return res.status(400).json({ message: weak })
+    if (await bcrypt.compare(newPassword, user.password)) {
+      return res.status(400).json({ message: 'A nova senha deve ser diferente da actual.' })
+    }
 
-    //Não retornar mensagens tipo 'logout com sucesso'
+    user.password = await bcrypt.hash(newPassword, 10)
+    const accessToken = await startSession(res, user) // invalida outras sessões (novo refresh token)
+    await notify(user.id, { type: 'security', title: 'Senha alterada', body: 'A senha da sua conta foi alterada. Se não foi você, contacte o apoio imediatamente.' })
+    res.json({ message: 'Senha alterada com sucesso.', accessToken })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: 'Erro ao alterar a senha.' })
+  }
+}
+
+/**
+ * POST /auth/forgot { credential } — envia um código de 6 dígitos por SMS (ou e-mail).
+ * Responde sempre da mesma forma, exista ou não a conta, para não revelar utilizadores.
+ */
+exports.forgotPassword = async (req, res) => {
+  try {
+    const { credential } = req.body
+    if (!credential) return res.status(400).json({ message: 'Indique o telefone ou e-mail da conta.' })
+
+    const user = await findByCredential(credential)
+    const channel = String(credential).includes('@') ? 'email' : 'sms'
+    const destination = channel === 'email' ? maskEmail(String(credential).toLowerCase()) : maskPhone(credential)
+    const response = { message: 'Se existir uma conta com estes dados, enviámos um código de verificação.', channel, destination, expiresInMinutes: RESET_CODE_TTL_MIN }
+
+    if (!user || user.isSuspended) return res.json(response)
+
+    // Invalida códigos anteriores
+    await PasswordReset.update({ usedAt: new Date() }, { where: { userId: user.id, usedAt: null } })
+
+    const code = String(crypto.randomInt(100000, 1000000))
+    await PasswordReset.create({
+      userId: user.id,
+      channel,
+      codeHash: await bcrypt.hash(code, 10),
+      expiresAt: new Date(Date.now() + RESET_CODE_TTL_MIN * 60 * 1000),
+    })
+
+    const text = `DUBANING: o seu código para redefinir a senha é ${code}. Válido por ${RESET_CODE_TTL_MIN} minutos. Não partilhe este código.`
+    const sent = channel === 'email'
+      ? await notifier.sendEmail(user.email, 'Redefinir senha', text)
+      : await notifier.sendSMS(user.phone, text)
+
+    if (!sent.delivered && !sent.simulated) {
+      return res.status(502).json({ message: 'Não foi possível enviar o SMS agora. Tente novamente dentro de instantes.' })
+    }
+    // Mensagem simulada (sem envio real): em desenvolvimento devolvemos o código para testar o fluxo
+    if (sent.simulated && (process.env.NODE_ENV !== 'production' || process.env.APP_STAGE === 'staging')) response.devCode = code
+    res.json(response)
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: 'Erro ao enviar código. Tente novamente.' })
+  }
+}
+
+// POST /auth/reset { credential, code, newPassword }
+exports.resetPassword = async (req, res) => {
+  try {
+    const { credential, code, newPassword } = req.body
+    const invalid = () => res.status(400).json({ message: 'Código inválido ou expirado.' })
+    if (!credential || !code) return invalid()
+
+    const user = await findByCredential(credential)
+    if (!user) return invalid()
+
+    const reset = await PasswordReset.findOne({
+      where: { userId: user.id, usedAt: null, expiresAt: { [Op.gt]: new Date() } },
+      order: [['createdAt', 'DESC']],
+    })
+    if (!reset || reset.attempts >= RESET_MAX_ATTEMPTS) return invalid()
+
+    if (!(await bcrypt.compare(String(code).trim(), reset.codeHash))) {
+      reset.attempts += 1
+      await reset.save()
+      const left = RESET_MAX_ATTEMPTS - reset.attempts
+      return res.status(400).json({ message: left > 0 ? `Código incorrecto. Restam ${left} tentativa(s).` : 'Código bloqueado. Peça um novo código.' })
+    }
+
+    // Apenas validar o código (passo intermédio do formulário)
+    if (!newPassword) return res.json({ valid: true })
+
+    const weak = passwordProblem(newPassword)
+    if (weak) return res.status(400).json({ message: weak })
+
+    user.password = await bcrypt.hash(newPassword, 10)
+    user.refreshTokenHash = null // termina sessões abertas noutros dispositivos
+    await user.save()
+    reset.usedAt = new Date()
+    await reset.save()
+
+    await notify(user.id, { type: 'security', title: 'Senha redefinida', body: 'A senha da sua conta foi redefinida com um código de verificação.' })
+    const accessToken = await startSession(res, user)
+    res.json({ message: 'Senha redefinida com sucesso.', user: await publicUser(user), accessToken })
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: 'Erro ao redefinir a senha.' })
+  }
+}
+
+// Invalidar refresh token
+exports.logout = async (req, res) => {
+  try {
+    const user = await User.findByPk(req.user.id)
+    if (user) {
+      user.refreshTokenHash = null
+      user.isActive = false
+      await user.save()
+    }
+    res.clearCookie('refreshToken', { path: '/auth/refresh' })
     return res.status(204).end()
   } catch (err) {
     console.error(err)
-    return res.status(500).json({
-      code: error_codes.ELOGOUT
-    })
+    return res.status(500).json({ code: error_codes.ELOGOUT })
   }
 }
 
-exports.require_role = (...allowedRoles) => {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({ message: 'Não autenticado' })
-    }
-
-    if (!allowedRoles.includes(req.user.role)) {
-      return res.status(403).json({ message: 'Acesso negado' })
-    }
-
-    next()
-  }
+exports.require_role = (...allowedRoles) => (req, res, next) => {
+  if (!req.user) return res.status(401).json({ message: 'Não autenticado' })
+  if (!allowedRoles.includes(req.user.role)) return res.status(403).json({ message: 'Acesso negado' })
+  next()
 }
+
+exports.passwordProblem = passwordProblem
+
+// Login social
+const social = require('./social')
+exports.providers = social.providers
+exports.googleLogin = social.googleLogin(startSession, publicUser)
+exports.googleComplete = social.googleComplete(startSession, publicUser)

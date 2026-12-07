@@ -5,6 +5,7 @@ module.exports = (sequelize) => {
         static associate(models) {
             Store.belongsTo(models.User, { as: 'owner', foreignKey: 'ownerId' });
             Store.hasMany(models.Product, { as: 'products', foreignKey: 'storeId' });
+            Store.hasMany(models.Review, { as: 'reviews', foreignKey: 'storeId' });
         }
     }
 
@@ -41,6 +42,31 @@ module.exports = (sequelize) => {
         province: {
             type: DataTypes.STRING,
             allowNull: false
+        },
+        address: {
+            type: DataTypes.STRING(255),
+            allowNull: true
+        },
+        phone: {
+            type: DataTypes.STRING(20),
+            allowNull: true
+        },
+        lat: {
+            type: DataTypes.DOUBLE,
+            allowNull: true
+        },
+        lng: {
+            type: DataTypes.DOUBLE,
+            allowNull: true
+        },
+        // Loja suspensa pela administração (produtos deixam de aparecer)
+        isActive: {
+            type: DataTypes.BOOLEAN,
+            defaultValue: true
+        },
+        views: {
+            type: DataTypes.INTEGER,
+            defaultValue: 0
         },
         verified: {
             type: DataTypes.BOOLEAN,

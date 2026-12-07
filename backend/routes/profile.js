@@ -1,12 +1,6 @@
 const router = require('express').Router()
-const passport = require('passport')
+const { authenticate } = require('../middleware/auth')
 
-router.get('/', passport.authenticate('jwt', { session: false }), (req, res) => {
-        res.json({
-            message: 'Acesso autorizado',
-            user: req.user
-        })
-    }
-)
+router.get('/', authenticate, (req, res) => res.json({ user: req.user.toSafeJSON() }))
 
 module.exports = router

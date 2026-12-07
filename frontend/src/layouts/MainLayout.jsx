@@ -1,13 +1,23 @@
+import { useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { Navbar } from "../components/Navbar";
-import { Outlet } from "react-router-dom";
+import { Footer } from "../components/Footer";
 
 export function MainLayout() {
+    const { pathname } = useLocation();
+
+    // Voltar ao topo ao mudar de página
+    useEffect(() => {
+        window.scrollTo(0, 0);
+    }, [pathname]);
+
     return (
-        <div className="d-flex flex-column min-vh-100">
+        <div className="d-flex flex-column min-vh-100 dz-page">
             <Navbar />
-            <main className="flex-grow-1" style={{ paddingTop: '100px' }}>
+            <main className="flex-grow-1 dz-main">
                 <Outlet />
             </main>
+            <Footer />
         </div>
     );
 }

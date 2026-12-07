@@ -52,6 +52,7 @@ connect()
     //Listen on provided port, on all network interfaces
     server.listen(port);
     console.log('\n[*] Servidor rodando na porta ' + port)
+    if (process.env.RUN_SEEDS === 'true') runSeeds()
   })
   .catch(err => {
     console.error('[!] Erro ao iniciar o servidor: ' + err.message)
@@ -106,4 +107,21 @@ function onListening() {
     : 'port ' + addr.port;
 
   debug('Servidor em execução na porta' + bind);
+}
+
+// RUN_SEEDS=true: carrega os dados de demonstração depois do arranque (os seeds são idempotentes).
+// Útil em servidores sem consola (Railway). Depois do primeiro arranque pode ser removido.
+function runSeeds() {
+  const { execFile } = require('node:child_process')
+  const path = require('node:path')
+  const scripts = ['seed_catalog.js', 'seed_logistics.js', 'seed_content.js']
+  const next = (i) => {
+    if (i >= scripts.length) return console.log('[seed] Dados de demonstração prontos')
+    execFile(process.execPath, [path.join(__dirname, scripts[i])], { cwd: __dirname, env: process.env }, (err, stdout, stderr) => {
+      if (err) return console.error(`[seed] ${scripts[i]} falhou:`, stderr || err.message)
+      console.log(`[seed] ${scripts[i]} ok`)
+      next(i + 1)
+    })
+  }
+  next(0)
 }
