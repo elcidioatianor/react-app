@@ -1,6 +1,7 @@
 # DUBANING — Auditoria do Projecto
 
 > Última auditoria: **05/12/2026** (substitui a de 17/07/2026)
+> Avaliação, comparação e modelo de receitas: [AVALIACAO.md](AVALIACAO.md)
 > Referências: [README](../README.md) · [API](API.md) · [Design System](../design-system/dubaning/MASTER.md)
 
 **Legenda:** **Feito** = implementado, ligado à API e testado no browser · **Parcial** = funciona com limitações conhecidas · **Pendente** = não implementado
@@ -53,7 +54,7 @@ Verificação desta auditoria: percurso automático no browser (Playwright) com 
 | Limitação de tentativas | Feito | Login, registo, recuperação, candidaturas |
 | Perfis e permissões (`client`, `seller`, `courier`, `carrier`, `admin`) | Feito | Protecção por perfil no servidor e no router |
 | Verificação do número por SMS no registo | Pendente | A infraestrutura de SMS já existe |
-| KYC de vendedores (BI/NUIT, alvará) | Pendente | |
+| KYC de vendedores (BI/NUIT, alvará) | Feito | Candidatura analisada pela equipa; documentos cifrados; verificação automática por fornecedor por integrar ([KYC.md](KYC.md)) |
 | Login com Facebook | Pendente | Requer app em developers.facebook.com |
 
 ## 4. Vendedor
@@ -66,8 +67,10 @@ Verificação desta auditoria: percurso automático no browser (Playwright) com 
 | Produtos com fotos obrigatórias (upload, capa, ordenar) | Feito | Validação pelos bytes do ficheiro |
 | Variações, desconto, publicar/ocultar | Feito | |
 | Pedidos: estados, estafeta, actualizações de tracking, etiqueta para imprimir | Feito | |
-| Documentos comerciais (cotação, factura com NUIT/IVA, recibo, contrato) | Feito | |
-| Carteira (saldo e histórico) | Parcial | Levantamento ainda é um aviso (`Wallet.jsx`) |
+| Documentos fiscais: cotação, pró-forma, fatura-recibo / recibo, nota de crédito (PDF, numeração sequencial, IVA, QR de verificação) | Feito | Emitidos automaticamente; ver [COTACOES_FATURACAO.md](COTACOES_FATURACAO.md). Certificação AT por confirmar |
+| Pedidos de cotação (RFQ) com propostas versionadas e checkout ao preço cotado | Feito | |
+| Assistente IA da loja (pacote pago, com passagem para o vendedor) | Feito | Ver [ASSISTENTE_IA.md](ASSISTENTE_IA.md). Precisa de chave de IA em produção |
+| Carteira (saldo e histórico) | Feito | Líquido da comissão, calendário do saldo a libertar, antecipação com taxa, levantamentos (simulados no servidor de testes). Ver [PAGAMENTOS.md](PAGAMENTOS.md) §4.1 |
 | Duplicar produto | Pendente | |
 | Exportar relatórios (PDF/Excel) | Pendente | |
 
@@ -96,8 +99,8 @@ Verificação desta auditoria: percurso automático no browser (Playwright) com 
 | Campanhas (Black November, Natal, …) com regras de produtos | Feito | Modelos prontos; pré-visualização |
 | Banners da página inicial (agendamento, posição, cliques) | Feito | |
 | Definições da plataforma (comissão, prazos, contactos, anúncio do topo) | Feito | Reflectidas nas páginas públicas |
-| Registo de auditoria das acções do admin | Pendente | |
-| Denúncias de produtos/lojas pelos utilizadores | Pendente | O admin pode suspender, mas não há botão "Denunciar" |
+| Registo de auditoria das acções do admin | Feito | Admin → Auditoria |
+| Denúncias de produtos/lojas pelos utilizadores | Feito | Botão "Denunciar"; Admin → Denúncias |
 
 ## 7. Pagamentos
 
@@ -105,17 +108,24 @@ Verificação desta auditoria: percurso automático no browser (Playwright) com 
 |---|---|---|
 | Escolha do método (M-Pesa, e-Mola, mKesh, na entrega) e validação do número por operadora | Feito | |
 | Pagamento na entrega marcado como pago na entrega | Feito | |
-| Cobrança real M-Pesa / e-Mola / mKesh | **Pendente** | Aguarda acordos com as operadoras; o pedido fica "Pagamento pendente" |
-| Reembolsos automáticos | Pendente | Hoje o estado passa a "reembolsado" sem movimento real |
+| Cobrança real M-Pesa / e-Mola / mKesh | Pronto, aguarda credenciais | Drivers M-Pesa e agregador; simulado no servidor de testes. Ver [PAGAMENTOS.md](PAGAMENTOS.md) |
+| Transferência bancária | Feito | NIB nas definições; admin confirma |
+| Livro-razão, levantamentos, depósitos do pagamento na entrega | Feito | Admin → Finanças |
+| Cupões e comissão por categoria | Feito | |
+| Reembolsos automáticos | Feito | Estorno pelo mesmo método; banco: admin devolve à mão |
+| Comprovativos de levantamento, extractos mensais e fatura-recibo mensal de comissões e taxas | Feito | PDF com QR de verificação; ver [DOCUMENTOS_LEGAIS.md](DOCUMENTOS_LEGAIS.md) |
+| Alertas SMS de movimentos de dinheiro e de segurança | Feito | Preferências por utilizador; segurança sempre activa |
+| Retenção por conta e antecipação de saldo | Feito | Excepção de dias por loja/transportadora, "Libertar agora", antecipação paga com aprovação. [PAGAMENTOS.md](PAGAMENTOS.md) §4.1 |
 
 ## 8. Conteúdo e apoio
 
 | Item | Estado | Notas |
 |---|---|---|
 | Páginas: ajuda, FAQ, como comprar, pagamentos, entregas, proteção do comprador, taxas, contacto, sobre, termos, privacidade, vender | Feito | Valores vindos das Definições |
-| Revisão jurídica de Termos e Privacidade | Pendente | Modelos base (Lei 3/2017, Lei 22/2009) |
+| Documentos legais versionados: termos, privacidade, contrato de vendedor e de transportadora, com aceitação/assinatura electrónica registada e PDF | Feito | [DOCUMENTOS_LEGAIS.md](DOCUMENTOS_LEGAIS.md) |
+| Revisão jurídica dos textos legais | Pendente | Modelos base (Lei 3/2017, Lei 22/2009, Código do IVA, Lei 11/99); rever com advogado |
 | E-mails transaccionais | Pendente | Envio de e-mail ainda simulado |
-| Chat com o apoio DUBANING | Pendente | |
+| Chat com o apoio DUBANING (assistente virtual + atendente humano) | Feito | IA real no servidor de testes (OpenRouter) |
 
 ## 9. Engenharia e produção
 
@@ -140,16 +150,16 @@ Verificação desta auditoria: percurso automático no browser (Playwright) com 
 |---|---|---|---|
 | Design e experiência | 7 | 1 | 0 |
 | Comprador | 11 | 1 | 1 |
-| Autenticação e segurança | 8 | 0 | 3 |
-| Vendedor | 7 | 1 | 2 |
+| Autenticação e segurança | 9 | 0 | 2 |
+| Vendedor | 9 | 1 | 2 |
 | Logística | 7 | 0 | 2 |
-| Administração | 7 | 0 | 2 |
-| Pagamentos | 2 | 0 | 2 |
-| Conteúdo e apoio | 1 | 0 | 3 |
-| Engenharia e produção | 4 | 1 | 5 |
-| **Total** | **54** | **4** | **20** |
+| Administração | 9 | 0 | 0 |
+| Pagamentos | 9 | 0 | 0 |
+| Conteúdo e apoio | 3 | 0 | 2 |
+| Engenharia e produção | 4 | 1 | 3 |
+| **Total** | **67** | **4** | **12** |
 
-**69% feito · 5% parcial · 26% pendente** (78 itens). A contagem é por funcionalidade, não por esforço: os itens pendentes mais pesados (pagamentos reais, migrações, testes automáticos) valem mais do que muitos dos já feitos.
+**81% feito · 5% parcial · 14% pendente** (83 itens). A contagem é por funcionalidade, não por esforço: os itens pendentes mais pesados (pagamentos reais, migrações, testes automáticos) valem mais do que muitos dos já feitos.
 
 ## Prioridades sugeridas
 

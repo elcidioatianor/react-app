@@ -18,7 +18,11 @@ router.post("/forgot", csrfGuard, resetLimiter, auth.forgotPassword);
 router.post("/reset", csrfGuard, resetLimiter, auth.resetPassword);
 router.post("/logout", csrfGuard, authenticate, auth.logout);
 router.post("/profile", csrfGuard, authenticate, auth.profile);
+router.post("/phone/code", csrfGuard, resetLimiter, authenticate, auth.sendPhoneCode);
+router.post("/phone/verify", csrfGuard, resetLimiter, authenticate, auth.verifyPhone);
 router.put("/profile", csrfGuard, authenticate, auth.updateProfile);
 router.put("/password", csrfGuard, authenticate, auth.changePassword);
+router.get("/preferences", csrfGuard, authenticate, auth.getPreferences);
+router.put("/preferences", csrfGuard, authenticate, auth.savePreferences);
 
 module.exports = router

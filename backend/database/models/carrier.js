@@ -36,6 +36,7 @@ module.exports = (sequelize, DataTypes) => {
         fleetSize: { type: DataTypes.INTEGER },
         // pending = candidatura por aprovar · active = parceiro activo · suspended = suspenso
         status: { type: DataTypes.ENUM('pending', 'active', 'suspended'), defaultValue: 'active' },
+        payoutDaysOverride: { type: DataTypes.INTEGER, allowNull: true }, // retenção própria (null = geral)
         applicationNote: { type: DataTypes.TEXT },
         contractStart: { type: DataTypes.DATEONLY },
         type: { type: DataTypes.ENUM('motoboy', 'transportadora', 'pickup'), allowNull: false },

@@ -1,9 +1,10 @@
 const { Op, fn, col, literal } = require('sequelize');
 const { Store, User, Order, OrderItem, Product, Review } = require('../database/models');
 const { attachStats } = require('./product');
-const { cityCoords } = require('../config/catalog');
+const { getSettings } = require('../services/settings');
+const { split, releaseDate, round2 } = require('../services/earnings');
 
-const PUBLIC_STORE_ATTRS = ['id', 'name', 'category', 'type', 'description', 'logoUrl', 'city', 'province', 'address', 'lat', 'lng', 'verified', 'createdAt'];
+const PUBLIC_STORE_ATTRS = ['id', 'name', 'category', 'type', 'description', 'logoUrl', 'city', 'province', 'address', 'lat', 'lng', 'verified', 'acceptsQuotes', 'aiEnabled', 'aiPlanUntil', 'createdAt'];
 
 async function storeRatings(storeIds) {
     if (!storeIds.length) return {};
@@ -84,43 +85,10 @@ exports.getPublicStore = async (req, res) => {
     }
 };
 
+// POST /stores — desactivado: as lojas são criadas pela equipa ao aprovar a candidatura (KYC).
+// Ver controllers/sellerApplication.js.
 exports.createStore = async (req, res) => {
-    try {
-        const { name, category, type, description, city, province, address, phone, lat, lng } = req.body;
-        const ownerId = req.user.id;
-        if (!name || !category || !city || !province) {
-            return res.status(400).json({ message: 'Preencha nome, categoria, cidade e província.' });
-        }
-
-        // Check if user already has a store
-        const existingStore = await Store.findOne({ where: { ownerId: ownerId } });
-        if (existingStore) {
-            return res.status(400).json({ message: 'Você já possui uma loja cadastrada.' });
-        }
-
-        const coords = cityCoords(city, province);
-        const store = await Store.create({
-            name,
-            category,
-            type,
-            description,
-            city,
-            province,
-            address, phone,
-            lat: lat ?? coords?.[0] ?? null,
-            lng: lng ?? coords?.[1] ?? null,
-            ownerId: ownerId,
-            logoUrl: null // Initialize with null if not provided
-        });
-
-        // Update user role to seller if it was client
-        if (req.user.role === 'client') await User.update({ role: 'seller' }, { where: { id: ownerId } });
-
-        res.status(201).json(store);
-    } catch (error) {
-        console.error('Erro ao criar loja:', error);
-        res.status(500).json({ message: 'Erro ao criar loja.' });
-    }
+    res.status(403).json({ code: 'APPLICATION_REQUIRED', message: 'Para vender na DUBANING, envie a sua candidatura em Conta → Vender na DUBANING.' });
 };
 
 exports.getMyStore = async (req, res) => {
@@ -150,6 +118,22 @@ exports.updateStore = async (req, res) => {
         }
 
         const data = { name, description, city, province, logoUrl, category, address, phone, lat, lng };
+        // Dados fiscais (faturas) e cotações
+        const b = req.body;
+        if (b.legalName !== undefined) data.legalName = String(b.legalName || '').trim().slice(0, 150) || null;
+        if (b.nuit !== undefined) {
+            const nuit = String(b.nuit || '').replace(/\D/g, '');
+            if (nuit && nuit.length !== 9) return res.status(400).json({ message: 'O NUIT tem 9 dígitos.' });
+            data.nuit = nuit || null;
+        }
+        if (b.vatRegime !== undefined) {
+            if (!['normal', 'simplificado', 'isento'].includes(b.vatRegime)) return res.status(400).json({ message: 'Regime de IVA inválido.' });
+            data.vatRegime = b.vatRegime;
+        }
+        if (b.vatExemptionReason !== undefined) data.vatExemptionReason = String(b.vatExemptionReason || '').trim().slice(0, 200) || null;
+        if (b.invoiceFooter !== undefined) data.invoiceFooter = String(b.invoiceFooter || '').trim().slice(0, 500) || null;
+        if (b.acceptsQuotes !== undefined) data.acceptsQuotes = !!b.acceptsQuotes;
+        if (data.vatRegime === 'normal' && !(data.nuit ?? store.nuit)) return res.status(400).json({ message: 'Para liquidar IVA indique o NUIT da empresa.' });
         Object.keys(data).forEach(k => data[k] === undefined && delete data[k]);
         await store.update(data);
         res.json(store);
@@ -240,50 +224,58 @@ exports.getStoreWallet = async (req, res) => {
         if (!store) {
             return res.status(404).json({ message: 'Loja não encontrada.' });
         }
+        const { commissionPct = 0, payoutDays = 0 } = await getSettings();
+        const now = Date.now();
 
-        // Available balance: sum of total from 'entregue' or 'completed' status orders
-        const availableResult = await Order.sum('total', {
-            where: {
-                storeId: store.id,
-                status: 'entregue'
-            }
+        const orders = await Order.findAll({
+            where: { storeId: store.id, status: { [Op.ne]: 'cancelado' } },
+            attributes: ['id', 'status', 'total', 'subtotal', 'shippingFee', 'paymentMethod', 'deliveredAt', 'updatedAt', 'createdAt'],
+            order: [['createdAt', 'DESC']],
         });
-        const available = availableResult || 0;
 
-        // Pending balance: sum of total from non-delivered status orders
-        const pendingResult = await Order.sum('total', {
-            where: {
-                storeId: store.id,
-                status: ['novo', 'confirmado', 'preparacao', 'enviado']
+        // available: entregue e já passou o prazo de retenção · releasing: entregue, ainda retido
+        // inProgress: pedido ainda não entregue (valor esperado, pode ser cancelado)
+        let available = 0, releasing = 0, inProgress = 0, commissionTotal = 0;
+        const transactions = orders.map((order) => {
+            const parts = split(order, commissionPct);
+            const release = releaseDate(order, payoutDays);
+            let status;
+            if (order.status === 'entregue') {
+                commissionTotal += parts.commission;
+                if (release && release.getTime() <= now) { available += parts.net; status = 'completed'; }
+                else { releasing += parts.net; status = 'releasing'; }
+            } else {
+                inProgress += parts.net;
+                status = 'processing';
             }
+            return {
+                id: order.id,
+                date: order.createdAt.toISOString().split('T')[0],
+                type: `Venda #${order.id}`,
+                gross: parts.products,
+                commission: parts.commission,
+                amount: parts.net,
+                paymentMethod: order.paymentMethod,
+                releaseDate: release ? release.toISOString().split('T')[0] : null,
+                status,
+            };
         });
-        const pending = pendingResult || 0;
 
         // Ainda não existe sistema de levantamentos: nada foi levantado
         const totalWithdrawn = 0;
 
-        // Transactions list: get recent orders
-        const orders = await Order.findAll({
-            where: { storeId: store.id },
-            limit: 10,
-            order: [['createdAt', 'DESC']]
-        });
-
-        const transactions = orders.map(order => ({
-            id: order.id,
-            date: order.createdAt.toISOString().split('T')[0],
-            type: `Venda #${order.id}`,
-            amount: order.total,
-            status: order.status === 'entregue' ? 'completed' : order.status === 'cancelado' ? 'cancelled' : 'processing'
-        }));
-
         res.json({
             balance: {
-                available,
-                pending,
-                total_withdrawn: totalWithdrawn
+                available: round2(available - totalWithdrawn),
+                pending: round2(releasing + inProgress),
+                releasing: round2(releasing),
+                in_progress: round2(inProgress),
+                total_withdrawn: totalWithdrawn,
+                commission_paid: round2(commissionTotal),
             },
-            transactions
+            commissionPct,
+            payoutDays,
+            transactions: transactions.slice(0, 20),
         });
     } catch (error) {
         console.error('Erro ao buscar carteira da loja:', error);

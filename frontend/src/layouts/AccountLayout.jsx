@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuthContext } from "../contexts/AuthContext";
 import { useLoader } from "../hooks/useLoader";
 
@@ -10,6 +10,7 @@ import { useLoader } from "../hooks/useLoader";
 const BUYER_LINKS = [
     { to: "/account", end: true, icon: "bi-grid", label: "Visão geral" },
     { to: "/account/orders", icon: "bi-bag-check", label: "Os meus pedidos" },
+    { to: "/account/quotes", icon: "bi-file-earmark-text", label: "Cotações" },
     { to: "/account/wishlist", icon: "bi-heart", label: "Favoritos", count: "wishlist" },
     { to: "/account/addresses", icon: "bi-geo-alt", label: "Endereços" },
 ];
@@ -18,10 +19,16 @@ const SELLER_LINKS = [
     { to: "/seller/dashboard", icon: "bi-speedometer2", label: "Painel da loja" },
     { to: "/seller/orders", icon: "bi-receipt", label: "Pedidos recebidos", badge: "newOrders" },
     { to: "/seller/products", icon: "bi-box-seam", label: "Produtos", count: "products" },
+    { to: "/seller/quotes", icon: "bi-file-earmark-text", label: "Cotações", badge: "openQuotes" },
+    { to: "/seller/assistant", icon: "bi-stars", label: "Assistente IA" },
     { to: "/seller/wallet", icon: "bi-wallet2", label: "Carteira" },
-    { to: "/seller/documents", icon: "bi-file-earmark-text", label: "Documentos" },
+    { to: "/seller/coupons", icon: "bi-ticket-perforated", label: "Cupões" },
+    { to: "/seller/documents", icon: "bi-files", label: "Documentos fiscais" },
     { to: "/seller/settings", icon: "bi-shop-window", label: "Definições da loja" },
 ];
+
+// Estado da candidatura a vendedor (quem ainda não tem loja)
+const APPLICATION_TAG = { draft: "Rascunho", submitted: "Em análise", changes_requested: "Correcções", rejected: "Recusada" };
 
 const COMMON_LINKS = [
     { to: "/account/notifications", icon: "bi-bell", label: "Notificações", badge: "unread" },
@@ -47,12 +54,13 @@ export function AccountLayout() {
         return () => window.removeEventListener("notifications:changed", reload);
     }, [reload]);
 
-    const value = (key) => (key === "newOrders" || key === "products" ? store?.[key] : summary?.[key]);
-    const links = sellerMode ? (store ? SELLER_LINKS : [{ to: "/seller/onboarding", icon: "bi-shop", label: "Criar a minha loja" }]) : BUYER_LINKS;
+    const value = (key) => (["newOrders", "products", "openQuotes"].includes(key) ? store?.[key] : summary?.[key]);
+    const sellLink = { to: "/account/sell", icon: "bi-shop", label: "Vender na DUBANING", tag: APPLICATION_TAG[summary?.sellerApplication?.status] };
+    const links = sellerMode ? SELLER_LINKS : store ? BUYER_LINKS : [...BUYER_LINKS, sellLink];
 
     const renderLink = (l, variant) => {
         const n = l.badge ? value(l.badge) : l.count ? value(l.count) : 0;
-        const badge = n > 0 && (l.badge ? <span className="badge rounded-pill bg-danger">{n}</span> : <span className="ms-auto small text-muted">{n}</span>);
+        const badge = l.tag ? <span className="ms-auto badge rounded-pill text-bg-light border">{l.tag}</span> : n > 0 && (l.badge ? <span className="badge rounded-pill bg-danger">{n}</span> : <span className="ms-auto small text-muted">{n}</span>);
         return variant === "pill" ? (
             <NavLink key={l.to} to={l.to} end={l.end} className={({ isActive }) => `dz-pill-btn text-decoration-none ${isActive ? "active" : ""}`}>
                 <i className={`bi ${l.icon} me-1`}></i>{l.label}{n > 0 && l.badge ? <span className="badge rounded-pill bg-danger ms-1">{n}</span> : null}
@@ -64,17 +72,21 @@ export function AccountLayout() {
         );
     };
 
-    const ModeSwitch = () => (
+    // Selector Compras / A minha loja: só para quem tem loja aprovada
+    const modeSwitch = store && (
         <div className="dz-mode" role="tablist" aria-label="Modo da conta">
             <Link to="/account" role="tab" aria-selected={!sellerMode} className={!sellerMode ? "active" : ""}>
                 <i className="bi bi-bag"></i>Compras
             </Link>
-            <Link to={store ? "/seller/dashboard" : "/seller/onboarding"} role="tab" aria-selected={sellerMode} className={sellerMode ? "active" : ""}>
+            <Link to="/seller/dashboard" role="tab" aria-selected={sellerMode} className={sellerMode ? "active" : ""}>
                 <i className="bi bi-shop"></i>A minha loja
                 {store?.newOrders > 0 && !sellerMode && <span className="badge rounded-pill bg-danger">{store.newOrders}</span>}
             </Link>
         </div>
     );
+
+    // O Centro do Vendedor só existe para quem tem loja aprovada
+    if (sellerMode && summary && !store) return <Navigate to="/account/sell" replace />;
 
     return (
         <div className="container py-3 py-lg-4">
@@ -96,7 +108,7 @@ export function AccountLayout() {
                         </div>
                     </div>
 
-                    <ModeSwitch />
+                    {modeSwitch}
 
                     <nav className="mt-2">
                         {links.map((l) => renderLink(l))}
@@ -116,7 +128,7 @@ export function AccountLayout() {
 
                 <div className="min-w-0">
                     <div className="d-lg-none mb-3">
-                        <ModeSwitch />
+                        {modeSwitch}
                         <nav className="dz-account__tabs mt-2" aria-label="Menu da conta">
                             {[...links, ...COMMON_LINKS].map((l) => renderLink(l, "pill"))}
                         </nav>

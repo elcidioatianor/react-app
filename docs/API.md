@@ -15,7 +15,7 @@ Base em desenvolvimento: `http://localhost:3001` (o frontend usa o proxy do Vite
 
 | Método | Rota | Acesso | Descrição |
 |---|---|---|---|
-| POST | `/register` | CSRF | `{ name, phone, email?, password, role: client\|seller }` → `{ user, accessToken }` |
+| POST | `/register` | CSRF | `{ name, phone, email?, password, role: client\|seller, acceptTerms: true }` → `{ user, accessToken }` (regista a aceitação dos termos e da privacidade) |
 | POST | `/login` | CSRF | `{ credential (telemóvel ou e-mail), password }` |
 | POST | `/refresh` | cookie | Roda o refresh token e devolve novo `accessToken` |
 | POST | `/logout` | Auth, CSRF | Invalida a sessão |
@@ -26,7 +26,8 @@ Base em desenvolvimento: `http://localhost:3001` (o frontend usa o proxy do Vite
 | POST | `/reset` | CSRF | `{ credential, code, newPassword? }` (sem `newPassword` só valida o código) |
 | GET | `/providers` | público | `{ google: clientId \| null }` |
 | POST | `/google` | CSRF | `{ credential }` (ID token Google) → sessão ou `{ needsPhone, signupToken, profile }` |
-| POST | `/google/complete` | CSRF | `{ signupToken, phone, role }` → cria a conta |
+| POST | `/google/complete` | CSRF | `{ signupToken, phone, role, acceptTerms: true }` → cria a conta |
+| GET/PUT | `/preferences` | Auth, CSRF | Alertas SMS `{ smsMoney, smsOrders, smsMarketing }` (os de segurança são sempre enviados) |
 
 ## Catálogo — `/products`, `/stores`
 
@@ -116,6 +117,44 @@ Base em desenvolvimento: `http://localhost:3001` (o frontend usa o proxy do Vite
 | Transportadoras | `GET /carriers`, `POST /carriers`, `GET /carriers/:id` (ficha + KPIs + equipa), `PUT /carriers/:id` (inclui `status: pending\|active\|suspended`), `POST /carriers/:id/managers` |
 | Marketing | `GET/POST/PUT/DELETE /banners[/:id]`, `GET/POST/PUT/DELETE /campaigns[/:id]` |
 | Plataforma | `GET /settings`, `PUT /settings` (comissão, prazos, contactos, anúncio) |
+| Finanças | `GET /finance/summary`, `GET /finance/ledger`, `POST /finance/adjust`, `GET /finance/payouts`, `POST /finance/payouts/:id/{approve,reject,mark-paid,mark-failed}`, `GET /finance/remittances`, `POST /finance/remittances/:id/{confirm,reject}`, `GET /finance/payments`, `POST /finance/payments/:id/{confirm,reject}`, `GET /finance/releases?status=`, `POST /finance/releases/:id/{approve,reject}`, `GET /finance/accounts?type=store|carrier&q=`, `PUT /finance/accounts/:type/:id/policy` (`payoutDaysOverride`, `applyToPending`), `POST /finance/accounts/:type/:id/release-now`, `POST /finance/invoices/run` (`period`) |
+| Cupões | `GET/POST /coupons`, `PUT /coupons/:id` |
+| Denúncias | `GET /reports`, `POST /reports/:id/resolve` |
+| Auditoria | `GET /audit` |
+
+## Pagamentos — `/payments`
+
+`GET /methods` (público) · `GET /:id` e `POST /:id/retry` (Auth, dono) · `POST /webhook/:method` (agregadores, assinado com `X-Signature` HMAC-SHA256). Ver [PAGAMENTOS.md](PAGAMENTOS.md).
+
+## Finanças — `/finance` (dono da loja ou gestor da transportadora)
+
+`GET /wallet` (inclui `rules.payoutDays` efectivo, `earlyRelease` com o calendário, taxa e pedido em curso, e `releases`) · `POST /early-release` (`owner`, `entryIds?`) · `POST /early-release/:id/cancel` · `GET /documents` (faturas de comissões, meses com extracto, contrato) · `GET /statement?month=AAAA-MM` (PDF) · `GET /payouts/:id/receipt` (PDF) · `POST /accounts/code` · `POST /accounts` · `DELETE /accounts/:id` · `POST /payouts` · `GET /cod` e `POST /cod/remittances` (transportadora)
+
+## Cupões e denúncias — `/`
+
+`POST /coupons/validate` · `GET/POST /coupons/store`, `PUT /coupons/store/:id` (vendedor) · `GET /reports/reasons` · `POST /reports`
+
+Também: `POST /auth/phone/code`, `POST /auth/phone/verify`, `POST /products/:id/duplicate`.
+
+## Candidatura a vendedor — `/seller-application` (Auth)
+
+`GET /` · `PUT /` · `POST /documents/:key` (multipart `file`) · `GET /documents/:key` · `DELETE /documents/:key` · `POST /submit`. Admin: `/admin/seller-applications[...]`. `POST /stores` está desactivado (`403 APPLICATION_REQUIRED`). Ver [KYC.md](KYC.md).
+
+## Cotações — `/quotes` (Auth)
+
+`POST /` (pedido: `storeId`, `items[{productId, quantity, notes}]`, `message`, `neededBy`, `deliveryProvince/City`, `billing`) · `GET /?as=buyer|seller&status=open|quoted|accepted…` · `GET /:id` · `POST /:id/cancel` · `POST /:id/revision` (cliente) · `POST /:id/quotation` (loja: `lines[{productId, quantity, unitPrice, discountPct}]`, `shippingFee` ou `null`, `validDays`, `deliveryDays`, `paymentTerms`, `notes`) · `POST /:id/decline` (loja) · `GET /quotation/:id/checkout`. Checkout: `POST /orders` com `quotationId` (sem cupão). Ver [COTACOES_FATURACAO.md](COTACOES_FATURACAO.md).
+
+## Documentos — `/documents`
+
+`GET /verify/:code` (público) · `GET /?scope=buyer|store|admin&type=&from=&to=&q=&page=` · `GET /export.csv` (loja/admin) · `GET /:id` · `GET /:id/pdf` · `GET /order/:orderId` · `POST /order/:orderId/proforma` · `GET/PUT /billing` (dados de faturação da conta). `PUT /stores` aceita `legalName`, `nuit`, `vatRegime`, `vatExemptionReason`, `invoiceFooter`, `acceptsQuotes`.
+
+## Documentos legais — `/legal`
+
+`GET /` (em vigor) · `GET /:slug?version=` (texto, histórico de versões; slugs `terms`, `privacy`, `seller_agreement`, `carrier_agreement`) · Auth: `GET /me/pending` · `POST /accept` (`slugs`, `signerName` e `signerCapacity` nos contratos) · `GET /me/acceptances` · `GET /acceptances/:id/pdf`. Admin: `GET /admin/legal`, `POST /admin/legal/:slug/draft` (`major`), `GET|PUT|DELETE /admin/legal/doc/:id`, `POST /admin/legal/doc/:id/publish` (`requiresReaccept`), `GET /admin/legal/doc/:id/acceptances`, `GET /admin/legal/user/:userId`. Ver [DOCUMENTOS_LEGAIS.md](DOCUMENTOS_LEGAIS.md).
+
+## Assistente — `/assistant`
+
+Cliente (visitante com `guestKey` ou sessão): `GET /status` · `GET /store/:id/info` · `GET /latest` · `POST /messages` (`scope`, `storeId`, `conversationId`, `text`) · `GET /conversations/:id?after=` · `POST /conversations/:id/handoff`. Atendentes: `GET /inbox?scope=platform|store&status=pending|bot|closed` · `GET /inbox/:id` · `POST /inbox/:id/reply` (`internal` para nota) · `POST /inbox/:id/close` · `POST /inbox/:id/bot`. Loja: `GET/PUT /plan` · `POST /plan/subscribe` (`trial`). Admin: `GET /admin/usage` · `POST /admin/stores/:id/plan` (`days`). Ver [ASSISTENTE_IA.md](ASSISTENTE_IA.md).
 
 ## Chat — `/chat` (Auth)
 

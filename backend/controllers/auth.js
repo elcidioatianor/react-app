@@ -68,7 +68,23 @@ async function publicUser(user) {
   const store = user.role === 'seller' || user.role === 'admin'
     ? await Store.findOne({ where: { ownerId: user.id }, attributes: ['id', 'name', 'logoUrl', 'verified'] })
     : null
-  return { ...user.toSafeJSON(), store }
+  const { prefsOf } = require('../services/alerts')
+  return { ...user.toSafeJSON(), notificationPrefs: prefsOf(user), store }
+}
+
+/** GET/PUT /auth/preferences — alertas por SMS (os de segurança não podem ser desligados). */
+exports.getPreferences = async (req, res) => {
+  const user = await User.findByPk(req.user.id)
+  res.json(require('../services/alerts').prefsOf(user))
+}
+exports.savePreferences = async (req, res) => {
+  const { prefsOf, DEFAULT_PREFS } = require('../services/alerts')
+  const user = await User.findByPk(req.user.id)
+  const next = { ...prefsOf(user) }
+  for (const k of Object.keys(DEFAULT_PREFS)) if (typeof req.body[k] === 'boolean') next[k] = req.body[k]
+  user.notificationPrefs = next
+  await user.save()
+  res.json(next)
 }
 
 // middleware legado (rotas novas usam middleware/auth.js)
@@ -86,11 +102,16 @@ exports.authenticate = (req, res, next) => {
 exports.register = async (req, res) => {
   try {
     const { name, phone, email, password } = req.body
-    // Só é possível registar como cliente ou vendedor; admin/estafeta são criados pela administração
-    const role = req.body.role === 'seller' ? 'seller' : 'client'
+    // Toda a conta nova é de cliente. O papel de vendedor só é dado quando a equipa aprova a
+    // candidatura (KYC); "Quero vender" apenas encaminha para essa candidatura.
+    const role = 'client'
+    const wantsToSell = req.body.role === 'seller'
 
     if (!name || !phone || !password) {
       return res.status(400).json({ code: error_codes.ENOCREDENTIALS, message: 'Preencha nome, telefone e senha.' })
+    }
+    if (req.body.acceptTerms !== true) {
+      return res.status(400).json({ code: 'TERMS_REQUIRED', message: 'Aceite os Termos e Condições e a Política de Privacidade para criar a conta.' })
     }
     if (!isValidMzPhone(phone)) {
       return res.status(400).json({ code: error_codes.ENOCREDENTIALS, message: 'Número de telemóvel moçambicano inválido.' })
@@ -114,12 +135,14 @@ exports.register = async (req, res) => {
       role,
     })
 
+    // Prova da aceitação (versão, hash do texto, IP e navegador)
+    await require('../services/legal').accept(user, ['terms', 'privacy'], { context: 'signup', req }).catch((e) => console.error('[legal.signup]', e.message))
     const accessToken = await startSession(res, user)
     await notify(user.id, {
       type: 'system',
       title: `Bem-vindo à DUBANING, ${user.name.split(' ')[0]}!`,
-      body: role === 'seller' ? 'Crie a sua loja e publique o primeiro produto.' : 'Explore milhares de produtos de vendedores em todo o Moçambique.',
-      link: role === 'seller' ? '/seller/onboarding' : '/',
+      body: wantsToSell ? 'Para vender, envie a sua candidatura: dados da loja e documento de identificação. A equipa verifica em 1 a 2 dias úteis.' : 'Explore milhares de produtos de vendedores em todo o Moçambique.',
+      link: wantsToSell ? '/account/sell' : '/',
     })
 
     return res.status(201).json({ message: 'Conta criada com sucesso', user: await publicUser(user), accessToken })
@@ -250,6 +273,7 @@ exports.changePassword = async (req, res) => {
     user.password = await bcrypt.hash(newPassword, 10)
     const accessToken = await startSession(res, user) // invalida outras sessões (novo refresh token)
     await notify(user.id, { type: 'security', title: 'Senha alterada', body: 'A senha da sua conta foi alterada. Se não foi você, contacte o apoio imediatamente.' })
+    require('../services/alerts').sms(user.id, 'password_changed')
     res.json({ message: 'Senha alterada com sucesso.', accessToken })
   } catch (err) {
     console.error(err)
@@ -332,11 +356,13 @@ exports.resetPassword = async (req, res) => {
 
     user.password = await bcrypt.hash(newPassword, 10)
     user.refreshTokenHash = null // termina sessões abertas noutros dispositivos
+    if (reset.channel === 'sms' && !user.phoneVerifiedAt) user.phoneVerifiedAt = new Date() // provou que tem o telemóvel
     await user.save()
     reset.usedAt = new Date()
     await reset.save()
 
     await notify(user.id, { type: 'security', title: 'Senha redefinida', body: 'A senha da sua conta foi redefinida com um código de verificação.' })
+    require('../services/alerts').sms(user.id, 'password_changed')
     const accessToken = await startSession(res, user)
     res.json({ message: 'Senha redefinida com sucesso.', user: await publicUser(user), accessToken })
   } catch (err) {
@@ -375,3 +401,28 @@ const social = require('./social')
 exports.providers = social.providers
 exports.googleLogin = social.googleLogin(startSession, publicUser)
 exports.googleComplete = social.googleComplete(startSession, publicUser)
+
+// POST /auth/phone/code — envia o código de verificação para o telemóvel da conta
+exports.sendPhoneCode = async (req, res) => {
+  try {
+    if (req.user.phoneVerifiedAt) return res.json({ verified: true })
+    const { sendCode } = require('../services/verification')
+    const { maskPhone } = require('../lib/phone')
+    res.json({ ...(await sendCode(req.user, 'phone', req.user.phone)), to: maskPhone(req.user.phone) })
+  } catch (e) {
+    res.status(e.status || 500).json({ message: e.status ? e.message : 'Não foi possível enviar o código.' })
+  }
+}
+
+// POST /auth/phone/verify { code }
+exports.verifyPhone = async (req, res) => {
+  try {
+    const { checkCode } = require('../services/verification')
+    await checkCode(req.user, 'phone', req.body.code, req.user.phone)
+    req.user.phoneVerifiedAt = new Date()
+    await req.user.save()
+    res.json({ verified: true, user: await publicUser(req.user) })
+  } catch (e) {
+    res.status(e.status || 500).json({ message: e.status ? e.message : 'Não foi possível verificar.' })
+  }
+}

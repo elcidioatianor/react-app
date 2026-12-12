@@ -28,6 +28,9 @@ const adminRouter = require('./routes/admin');
 const uploadRouter = require('./routes/uploads');
 const contentRouter = require('./routes/content');
 const logisticsRouter = require('./routes/logistics');
+const paymentsRouter = require('./routes/payments');
+const financeRouter = require('./routes/finance');
+const engagementRouter = require('./routes/engagement');
 
 //App principal
 const app = express();
@@ -63,6 +66,8 @@ app.use(cors({
 
 app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
+  // O OpenStreetMap bloqueia mosaicos pedidos sem Referer (a omissão do helmet é no-referrer)
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
@@ -81,9 +86,12 @@ app.use(helmet({
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' }
 }))
 
-app.use(express.json());
+// rawBody: necessário para validar a assinatura das notificações de pagamento
+app.use(express.json({ limit: '1mb', verify: (req, res, buf) => { if (req.originalUrl.startsWith('/payments/webhook/')) req.rawBody = buf; } }));
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
+// Documentos KYC: nunca servidos como ficheiros estáticos (só pela API, com autenticação)
+app.use('/uploads/.private', (req, res) => res.status(404).end());
 app.use(express.static(path.join(__dirname, 'public'), { maxAge: '7d' }));
 //app.options('*', cors()) //Allow OPTIONS method
 
@@ -139,6 +147,14 @@ app.use('/admin', adminRouter);
 app.use('/uploads', csrfGuard, uploadRouter);
 app.use('/content', contentRouter);
 app.use('/logistics', logisticsRouter);
+app.use('/payments', paymentsRouter);
+app.use('/seller-application', csrfGuard, require('./routes/sellerApplication'));
+app.use('/finance', financeRouter);
+app.use('/quotes', csrfGuard, require('./routes/quotes'));
+app.use('/documents', csrfGuard, require('./routes/documents'));
+app.use('/legal', csrfGuard, require('./routes/legal'));
+app.use('/assistant', csrfGuard, require('./routes/assistant'));
+app.use('/', engagementRouter);
 
 // catch 404 and forward to error handler
 app.use(function (req, res, next) {

@@ -1,3 +1,4 @@
+const { onDelivered } = require('../services/orderLifecycle');
 const { Op } = require('sequelize');
 const { Order, OrderItem, Store, Carrier, sequelize } = require('../database/models');
 const { recordEvent, notify } = require('../services/orderEvents');
@@ -89,7 +90,7 @@ exports.deliver = async (req, res) => {
         }
         order.status = 'entregue';
         order.deliveredAt = new Date();
-        if (order.paymentMethod === 'cash') order.paymentStatus = 'pago';
+        await onDelivered(order, { transaction: t });
         await order.save({ transaction: t });
         await recordEvent(order, { status: 'entregue', note: 'Confirmado com código de entrega.', lat: req.body.lat, lng: req.body.lng, actorRole: 'courier' }, { transaction: t });
         const store = await Store.findByPk(order.storeId, { transaction: t });

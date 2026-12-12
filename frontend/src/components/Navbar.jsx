@@ -7,6 +7,7 @@ import { formatCurrency } from "../services/format";
 import { CATEGORIES } from "../constants/catalog";
 import { NotificationBell } from "./NotificationBell";
 import { usePlatform } from "../services/platform";
+import { BrandMark } from "./BrandMark";
 
 export function Navbar() {
     const { user, isAuthenticated, logout } = useAuthContext();
@@ -85,7 +86,7 @@ export function Navbar() {
             <div className="container py-2 py-lg-3">
                 <div className="d-flex align-items-center gap-3 gap-lg-4">
                     <Link to="/" className="dz-logo flex-shrink-0" aria-label="DUBANING — página inicial">
-                        <span>DUBA</span><span>NING</span>
+                        <BrandMark size="1.25em" /><span>DUBA</span><span>NING</span>
                     </Link>
 
                     <form className="dz-search flex-grow-1 d-none d-md-flex" onSubmit={handleSearch} role="search">
@@ -130,7 +131,7 @@ export function Navbar() {
                                             {isSeller ? (
                                                 <Link to="/seller/dashboard" role="menuitem"><i className="bi bi-shop"></i>Centro do Vendedor</Link>
                                             ) : (
-                                                <Link to="/seller/onboarding" role="menuitem"><i className="bi bi-shop"></i>Abrir a minha loja</Link>
+                                                <Link to="/account/sell" role="menuitem"><i className="bi bi-shop"></i>Vender na DUBANING</Link>
                                             )}
                                             <Link to="/track" role="menuitem"><i className="bi bi-geo-alt"></i>Rastrear encomenda</Link>
                                             <button type="button" onClick={handleLogout} role="menuitem" className="text-danger"><i className="bi bi-box-arrow-right"></i>Terminar sessão</button>

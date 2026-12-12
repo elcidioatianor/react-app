@@ -54,7 +54,7 @@ export function LocationPicker({ value, onChange, fallbackCenter, kind = "home",
                 </button>
             </div>
             <MapContainer center={center} zoom={value ? 16 : fallbackCenter ? 13 : 5} className="dz-map" style={{ height }} scrollWheelZoom={false}>
-                <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                <TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
                 <ClickHandler onPick={onChange} />
                 <Recenter center={value || fallbackCenter} zoom={value ? 16 : 13} />
                 {value && (

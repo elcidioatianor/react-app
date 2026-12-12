@@ -4,3 +4,4 @@ export { LogisticsOverview } from "./Overview";
 export { LogisticsShipments } from "./Shipments";
 export { LogisticsCouriers } from "./Couriers";
 export { LogisticsCompany } from "./Company";
+export { LogisticsFinance } from "./Finance";

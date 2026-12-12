@@ -1,5 +1,5 @@
 const { Op } = require('sequelize');
-const { Address, Notification, Wishlist, Product, Store, Order } = require('../database/models');
+const { Address, Notification, Wishlist, Product, Store, Order, SellerApplication, QuoteRequest } = require('../database/models');
 const { attachStats } = require('./product');
 const { PROVINCES } = require('../config/catalog');
 const { isValidMzPhone, normalizePhone } = require('../lib/phone');
@@ -9,13 +9,15 @@ exports.summary = async (req, res) => {
     try {
         const uid = req.user.id;
         const store = await Store.findOne({ where: { ownerId: uid }, attributes: ['id', 'name', 'logoUrl', 'verified', 'isActive'] });
-        const [orders, wishlist, unread, addresses, newOrders, products] = await Promise.all([
+        const [orders, wishlist, unread, addresses, newOrders, products, application, openQuotes] = await Promise.all([
             Order.findAll({ where: { buyerId: uid }, attributes: ['status', 'total'], raw: true }),
             Wishlist.count({ where: { userId: uid } }),
             Notification.count({ where: { userId: uid, readAt: null } }),
             Address.count({ where: { userId: uid } }),
             store ? Order.count({ where: { storeId: store.id, status: 'novo' } }) : 0,
             store ? Product.count({ where: { storeId: store.id } }) : 0,
+            store ? null : SellerApplication.findOne({ where: { userId: uid }, order: [['createdAt', 'DESC']], attributes: ['id', 'status'] }),
+            store ? QuoteRequest.count({ where: { storeId: store.id, status: ['open', 'revision'] } }) : 0,
         ]);
         const by = (s) => orders.filter(o => s.includes(o.status)).length;
         res.json({
@@ -29,7 +31,8 @@ exports.summary = async (req, res) => {
             },
             totalSpent: orders.filter(o => o.status === 'entregue').reduce((a, o) => a + o.total, 0),
             wishlist, unread, addresses,
-            store: store ? { ...store.toJSON(), newOrders, products } : null,
+            store: store ? { ...store.toJSON(), newOrders, products, openQuotes } : null,
+            sellerApplication: application ? { id: application.id, status: application.status } : null,
         });
     } catch (e) {
         console.error(e);

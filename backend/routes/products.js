@@ -15,6 +15,7 @@ router.get('/:id', productController.getProductById);
 
 // Protected routes
 router.post('/', authenticate, productController.createProduct);
+router.post('/:id/duplicate', authenticate, productController.duplicateProduct);
 router.put('/:id', authenticate, productController.updateProduct);
 router.delete('/:id', authenticate, productController.deleteProduct);
 router.post('/:productId/reviews', authenticate, reviewController.createReview);

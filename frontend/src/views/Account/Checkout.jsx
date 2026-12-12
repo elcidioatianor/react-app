@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useNotification } from "../../contexts/NotificationContext";
 import { useAuthContext } from "../../contexts/AuthContext";
 import { useCart } from "../../hooks/useCart";
@@ -11,11 +11,14 @@ import { EMPTY_ADDRESS, validateAddress, formatAddress } from "../../services/ad
 import { AddressForm } from "../../components/AddressForm";
 import { PLACEHOLDER_IMG } from "../../constants/catalog";
 import { CARRIER_TYPES } from "../../constants/orders";
+import { PaymentStatus } from "../../components/PaymentStatus";
+import { PhoneVerifyModal } from "../../components/PhoneVerifyModal";
 
 const PAYMENT_METHODS = [
     { id: "mpesa", short: "MP", label: "M-Pesa", hint: "Vodacom · 84, 85", color: "#E60000", prefixes: ["84", "85"] },
     { id: "emola", short: "eM", label: "e-Mola", hint: "Movitel · 86, 87", color: "#F7941D", prefixes: ["86", "87"] },
     { id: "mkesh", short: "mK", label: "mKesh", hint: "Tmcel · 82, 83", color: "#0072BC", prefixes: ["82", "83"] },
+    { id: "bank", label: "Transferência bancária", hint: "NIB e referência após confirmar", color: "#334155" },
     { id: "cash", label: "Pagamento na entrega", hint: "Dinheiro ou carteira ao estafeta", color: "#15803D" },
 ];
 
@@ -29,7 +32,19 @@ const Step = ({ n, children }) => (
 export function Checkout() {
     const { user } = useAuthContext();
     const { addNotification } = useNotification();
-    const items = useCart();
+    const cartItems = useCart();
+    // Cotação aceite (?quotation=ID): itens, preços e portes acordados com a loja
+    const [params] = useSearchParams();
+    const quotationId = params.get("quotation");
+    const { data: quoted, loading: loadingQuote, error: quoteLoadError } = useLoader(quotationId ? `/quotes/quotation/${quotationId}/checkout` : null);
+    const items = quotationId ? quoted?.items || [] : cartItems;
+    const quotedShipping = quoted?.quotation?.shippingFee ?? null;
+    // Fatura em nome de empresa (NUIT)
+    const [billingOn, setBillingOn] = useState(false);
+    const [billing, setBilling] = useState({ name: "", nuit: "", address: "", city: "" });
+    useEffect(() => {
+        http.get("/documents/billing").then((r) => { if (r?.billing) { setBilling(r.billing); setBillingOn(true); } }).catch(() => {});
+    }, []);
     const { data: saved, loading: loadingAddresses } = useLoader("/account/addresses");
     const [addressId, setAddressId] = useState(null); // id guardado ou "new"
     const [draft, setDraft] = useState({ ...EMPTY_ADDRESS, recipientName: user?.name || "", phone: user?.phone || "" });
@@ -43,6 +58,17 @@ export function Checkout() {
     const [walletError, setWalletError] = useState("");
     const [submitting, setSubmitting] = useState(false);
     const [placed, setPlaced] = useState(null);
+    const [available, setAvailable] = useState(null); // { mpesa: { available, simulated } }
+    const [coupon, setCoupon] = useState("");
+    const [couponInfo, setCouponInfo] = useState(null);
+    const [couponError, setCouponError] = useState("");
+    const [verifyPhone, setVerifyPhone] = useState(false);
+
+    useEffect(() => {
+        http.get("/payments/methods")
+            .then((r) => setAvailable(Object.fromEntries(r.methods.map((m) => [m.method, m]))))
+            .catch(() => setAvailable({}));
+    }, []);
 
     // Seleccionar o endereço predefinido quando a lista chega
     const effectiveId = addressId ?? (saved?.length ? (saved.find((a) => a.isDefault) || saved[0]).id : "new");
@@ -79,14 +105,42 @@ export function Checkout() {
     }, [address.province, address.city, itemKey]);
 
     const selected = useMemo(() => (quotes || []).map((q) => ({ ...q, option: q.options.find((o) => o.carrierId === shipping[q.storeId]) })), [quotes, shipping]);
-    const shippingTotal = selected.reduce((a, q) => a + (q.option?.fee || 0), 0);
+    const feeOf = (q) => (quotedShipping != null ? quotedShipping : q.option?.fee || 0);
+    const shippingTotal = selected.reduce((a, q) => a + (q.option ? feeOf(q) : 0), 0);
     const codBlocked = selected.some((q) => q.option && !q.option.cashOnDelivery);
     const method = PAYMENT_METHODS.find((m) => m.id === payment);
+    const isAvailable = (id) => !available || available[id]?.available !== false;
+    const discount = couponInfo?.discount || 0;
 
+    const applyCoupon = async () => {
+        setCouponError("");
+        if (!coupon.trim()) return;
+        try {
+            setCouponInfo(await http.post("/coupons/validate", { code: coupon.trim(), items: items.map((i) => ({ id: i.id, quantity: i.quantity })) }));
+        } catch (e) {
+            setCouponInfo(null);
+            setCouponError(errorMessage(e, "Cupão inválido."));
+        }
+    };
+
+    if (quotationId && !placed && (loadingQuote || quoteLoadError)) {
+        return (
+            <div className="container py-5" style={{ maxWidth: 560 }}>
+                {loadingQuote ? <div className="text-center"><span className="spinner-border text-secondary" /></div> : (
+                    <div className="dz-section text-center p-4">
+                        <i className="bi bi-file-earmark-x fs-1 text-muted"></i>
+                        <p className="mt-2">{quoteLoadError}</p>
+                        <Link to="/account/quotes" className="btn btn-dz px-4">As minhas cotações</Link>
+                    </div>
+                )}
+            </div>
+        );
+    }
     if (!items.length && !placed) return <Navigate to="/cart" replace />;
 
     const submit = async (ev) => {
-        ev.preventDefault();
+        ev?.preventDefault();
+        if (!isAvailable(payment)) return addNotification(`${method.label} ainda não está disponível. Escolha outro método.`, "warning");
         if (effectiveId === "new") {
             const e = validateAddress(draft);
             setAddrErrors(e);
@@ -94,6 +148,7 @@ export function Checkout() {
         }
         if (selected.some((q) => !q.option)) return addNotification("Escolha o método de entrega para cada loja.", "warning");
         if (payment === "cash" && codBlocked) return addNotification("Um dos envios escolhidos não aceita pagamento na entrega.", "warning");
+        if (billingOn && (!billing.name.trim() || digits(billing.nuit).length !== 9)) return addNotification("Indique o nome da empresa e um NUIT com 9 dígitos, ou desmarque a fatura em nome de empresa.", "warning");
         if (method.prefixes) {
             const n = digits(wallet);
             if (n.length !== 9) return setWalletError("Número da carteira inválido.");
@@ -112,15 +167,20 @@ export function Checkout() {
                 }
             }
             const res = await http.post("/orders", {
+                quotationId: quotationId || undefined,
+                billing: billingOn ? { ...billing, nuit: digits(billing.nuit) } : undefined,
                 items: items.map((i) => ({ id: i.id, quantity: i.quantity, variation: i.variation, name: i.name })),
                 paymentMethod: payment,
+                paymentPhone: method.prefixes ? digits(wallet) : undefined,
+                couponCode: couponInfo?.code,
                 shipping,
                 ...addressPayload,
             });
             setPlaced(res);
-            clearCart();
+            if (!quotationId) clearCart();
             window.dispatchEvent(new Event("notifications:changed"));
         } catch (error) {
+            if (error.code === "PHONE_UNVERIFIED") { setVerifyPhone(true); return; }
             addNotification(errorMessage(error, "Não foi possível concluir o pedido. Tente novamente."), "error");
         } finally {
             setSubmitting(false);
@@ -135,13 +195,11 @@ export function Checkout() {
                         <i className="bi bi-check-lg fs-1 text-success"></i>
                     </div>
                     <h1 className="h4 fw-bold">Pedido recebido!</h1>
-                    <p className="text-muted">Total {formatCurrency(placed.grandTotal)}{placed.count > 1 ? ` · ${placed.count} envios (um por loja)` : ""}</p>
-                    {payment === "cash" ? (
-                        <p className="small">Pague {formatCurrency(placed.grandTotal)} ao estafeta ou no ponto de recolha.</p>
+                    <p className="text-muted">Total {formatCurrency(placed.grandTotal)}{placed.discount ? ` (desconto ${formatCurrency(placed.discount)})` : ""}{placed.count > 1 ? ` · ${placed.count} envios (um por loja)` : ""}</p>
+                    {placed.payment ? (
+                        <div className="text-start"><PaymentStatus payment={placed.payment} /></div>
                     ) : (
-                        <div className="alert alert-warning small text-start">
-                            <i className="bi bi-phone me-2"></i>Vai receber no número <strong>{wallet}</strong> um pedido de confirmação {method.label}. Introduza o seu PIN para concluir o pagamento.
-                        </div>
+                        <p className="small">Pague {formatCurrency(placed.grandTotal)} ao estafeta ou no ponto de recolha.</p>
                     )}
                     <div className="text-start border rounded-3 my-3">
                         {placed.orders.map((o) => (
@@ -166,6 +224,12 @@ export function Checkout() {
     return (
         <form className="container py-3" onSubmit={submit} noValidate>
             <h1 className="h4 fw-bold mb-3">Finalizar compra</h1>
+            {quoted && (
+                <div className="alert alert-info d-flex gap-2 align-items-start small">
+                    <i className="bi bi-file-earmark-check fs-5"></i>
+                    <div>A pagar a cotação <strong>{quoted.quotation.reference}</strong> (versão {quoted.quotation.version}) de <strong>{quoted.store?.name}</strong>, válida até {new Date(quoted.quotation.validUntil).toLocaleDateString("pt-PT")}. Os preços{quotedShipping != null ? " e os portes" : ""} são os acordados com a loja; escolha a transportadora e o pagamento.</div>
+                </div>
+            )}
             <div className="row g-3">
                 <div className="col-lg-8 d-grid gap-3 align-content-start">
                     {/* 1. Endereço */}
@@ -233,7 +297,7 @@ export function Checkout() {
                                                         <small className="text-success"><i className="bi bi-clock me-1"></i>{o.eta}</small>
                                                         {!o.cashOnDelivery && <small className="text-muted ms-2">· só pagamento móvel</small>}
                                                     </span>
-                                                    <strong className="small">{formatCurrency(o.fee)}</strong>
+                                                    <strong className="small">{quotedShipping != null ? <>{formatCurrency(quotedShipping)}<small className="d-block text-muted fw-normal">acordado</small></> : formatCurrency(o.fee)}</strong>
                                                 </label>
                                             );
                                         })
@@ -248,7 +312,8 @@ export function Checkout() {
                         <Step n={3}>Pagamento</Step>
                         <div className="row g-2 mb-3">
                             {PAYMENT_METHODS.map((m) => {
-                                const disabled = m.id === "cash" && codBlocked;
+                                const off = !isAvailable(m.id);
+                                const disabled = (m.id === "cash" && codBlocked) || off;
                                 return (
                                     <div className="col-sm-6" key={m.id}>
                                         <label className={`dz-option h-100 mb-0 ${payment === m.id ? "selected" : ""}`} style={disabled ? { opacity: 0.5, cursor: "not-allowed" } : undefined}>
@@ -256,7 +321,7 @@ export function Checkout() {
                                             <span className="rounded-2 d-grid text-white fw-bold small flex-shrink-0" style={{ width: 36, height: 36, placeItems: "center", background: m.color }}>
                                                 {m.id === "cash" ? <i className="bi bi-cash"></i> : m.short}
                                             </span>
-                                            <span><strong className="d-block small">{m.label}</strong><small className="text-muted">{disabled ? "Indisponível para o envio escolhido" : m.hint}</small></span>
+                                            <span><strong className="d-block small">{m.label}</strong><small className="text-muted">{off ? "Em breve" : disabled ? "Indisponível para o envio escolhido" : m.hint}</small></span>
                                         </label>
                                     </div>
                                 );
@@ -271,8 +336,15 @@ export function Checkout() {
                                 <input id="co-wallet" className={`form-control ${walletError ? "is-invalid" : ""}`} type="tel" inputMode="tel" placeholder={`${method.prefixes[0]} 123 4567`} value={wallet} onChange={(e) => { setWallet(formatPhone(e.target.value)); setWalletError(""); }} />
                                 <div className="invalid-feedback">{walletError}</div>
                                 <small className="text-muted d-block mt-2">Vai receber um pedido de confirmação no telemóvel. Nunca partilhe o seu PIN.</small>
+                                {available?.[payment]?.simulated && <small className="d-block text-muted mt-1"><i className="bi bi-info-circle me-1"></i>Servidor de testes: pagamento simulado. Números terminados em 9999 simulam falha.</small>}
                             </div>
                         )}
+                        {payment === "bank" && (
+                            <div className="p-3 rounded-3 small" style={{ background: "var(--dz-orange-50)" }}>
+                                <i className="bi bi-bank me-2"></i>Depois de confirmar, mostramos o NIB e a referência. O pedido avança quando o valor entrar na conta DUBANING.
+                            </div>
+                        )}
+                        <p className="small text-muted mt-3 mb-0"><i className="bi bi-shield-lock me-1 text-success"></i>O pagamento fica retido pela DUBANING e só chega ao vendedor depois de receber o pedido.</p>
                     </section>
                 </div>
 
@@ -297,18 +369,37 @@ export function Checkout() {
                         {selected.map((q) => (
                             <div key={q.storeId} className="d-flex justify-content-between small mb-1 text-muted">
                                 <span className="text-truncate me-2">Envio · {q.option?.name || "—"}</span>
-                                <span>{q.option ? formatCurrency(q.option.fee) : "—"}</span>
+                                <span>{q.option ? formatCurrency(feeOf(q)) : "—"}</span>
                             </div>
                         ))}
+                        {discount > 0 && <div className="d-flex justify-content-between small mb-1 text-success"><span>Cupão {couponInfo.code}</span><span>−{formatCurrency(discount)}</span></div>}
+                        {!quotationId && <div className="input-group input-group-sm mt-2">
+                            <input className={`form-control ${couponError ? "is-invalid" : ""}`} placeholder="Código de cupão" value={coupon} onChange={(e) => { setCoupon(e.target.value.toUpperCase()); setCouponError(""); if (couponInfo) setCouponInfo(null); }} aria-label="Código de cupão" />
+                            <button type="button" className="btn btn-outline-secondary" onClick={applyCoupon}>Aplicar</button>
+                        </div>}
+                        {couponError && <small className="text-danger d-block">{couponError}</small>}
+                        {couponInfo?.description && <small className="text-success d-block">{couponInfo.description}</small>}
+                        <div className="form-check mt-3 small">
+                            <input className="form-check-input" type="checkbox" id="co-billing" checked={billingOn} onChange={(e) => setBillingOn(e.target.checked)} />
+                            <label className="form-check-label" htmlFor="co-billing">Fatura em nome de empresa (NUIT)</label>
+                        </div>
+                        {billingOn && (
+                            <div className="d-grid gap-2 mt-2">
+                                <input className="form-control form-control-sm" placeholder="Nome da empresa" value={billing.name} onChange={(e) => setBilling((b) => ({ ...b, name: e.target.value }))} aria-label="Nome da empresa" />
+                                <input className="form-control form-control-sm" placeholder="NUIT (9 dígitos)" inputMode="numeric" value={billing.nuit} onChange={(e) => setBilling((b) => ({ ...b, nuit: e.target.value }))} aria-label="NUIT" />
+                                <input className="form-control form-control-sm" placeholder="Endereço fiscal (opcional)" value={billing.address || ""} onChange={(e) => setBilling((b) => ({ ...b, address: e.target.value }))} aria-label="Endereço fiscal" />
+                            </div>
+                        )}
                         <hr />
-                        <div className="d-flex justify-content-between fw-bold mb-3"><span>Total</span><span className="fs-5" style={{ color: "var(--dz-orange)" }}>{formatCurrency(subtotal + shippingTotal)}</span></div>
+                        <div className="d-flex justify-content-between fw-bold mb-3"><span>Total</span><span className="fs-5" style={{ color: "var(--dz-orange)" }}>{formatCurrency(subtotal - discount + shippingTotal)}</span></div>
                         <button type="submit" className="btn btn-dz btn-lg w-100" disabled={submitting || !quotes}>
                             {submitting ? <><span className="spinner-border spinner-border-sm me-2" />A processar…</> : "Confirmar pedido"}
                         </button>
-                        <p className="small text-muted mt-3 mb-0"><i className="bi bi-shield-check me-1 text-success"></i>Compra protegida. Ao confirmar aceita os <Link to="/terms">Termos</Link>. Preços e portes são confirmados pelo servidor.</p>
+                        <p className="small text-muted mt-3 mb-0"><i className="bi bi-shield-check me-1 text-success"></i>Compra protegida. Ao confirmar aceita os <Link to="/legal/terms" target="_blank">Termos e Condições</Link>. Preços e portes são confirmados pelo servidor.</p>
                     </aside>
                 </div>
             </div>
+            <PhoneVerifyModal show={verifyPhone} onHide={() => setVerifyPhone(false)} onVerified={() => { setVerifyPhone(false); addNotification("Telemóvel confirmado.", "success"); submit(); }} />
         </form>
     );
 }

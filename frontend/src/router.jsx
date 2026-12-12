@@ -32,7 +32,6 @@ import { CompleteSignup } from "./views/Auth/CompleteSignup";
 import { Cart } from "./views/Account/Cart";
 import { Checkout } from "./views/Account/Checkout";
 import { Chat } from "./views/Account/Chat";
-import { DocumentViewer } from "./views/Account/DocumentViewer";
 import { AccountOverview } from "./views/Account/Overview";
 import { AccountOrders } from "./views/Account/Orders";
 import { OrderDetail } from "./views/Account/OrderDetail";
@@ -71,13 +70,17 @@ export const AppRouter = createBrowserRouter([
             { path: "/track/:code", element: <Track /> },
             { path: "/campaign/:slug", element: <CampaignPage /> },
             { path: "/partners/logistics", element: <LogisticsPartners /> },
+            { path: "/verify/:code", lazy: lazy(() => import("./views/Info/VerifyDocument"), "VerifyDocument") },
+            { path: "/legal/:slug", lazy: lazy(() => import("./views/Info/LegalPage"), "LegalPage") },
+            { path: "/terms", element: <Navigate to="/legal/terms" replace /> },
+            { path: "/privacy", element: <Navigate to="/legal/privacy" replace /> },
             ...Object.keys(PAGES).map((slug) => ({ path: `/${slug}`, element: <InfoPage /> })),
             {
                 element: <RequireAuth />,
                 children: [
                     { path: "/checkout", element: <Checkout /> },
                     { path: "/chat/:partnerId", element: <Chat /> },
-                    { path: "/orders/:id/document", element: <DocumentViewer /> },
+                    { path: "/orders/:id/document", element: <LegacyOrderRedirect /> },
                     {
                         // Área pessoal unificada: compras (/account) + loja (/seller)
                         element: <AccountLayout />,
@@ -93,6 +96,9 @@ export const AppRouter = createBrowserRouter([
                                     { path: "notifications", element: <AccountNotifications /> },
                                     { path: "security", element: <AccountSecurity /> },
                                     { path: "profile", element: <ProfileSettings /> },
+                                    { path: "quotes", lazy: lazy(() => import("./views/Account/Quotes"), "AccountQuotes") },
+                                    { path: "quotes/:id", lazy: lazy(() => import("./views/Account/Quotes"), "AccountQuoteDetail") },
+                                    { path: "sell", lazy: lazy(() => import("./views/Account/SellerApplication"), "SellerApplication") },
                                 ],
                             },
                             {
@@ -100,11 +106,15 @@ export const AppRouter = createBrowserRouter([
                                 children: [
                                     { index: true, element: <Navigate to="/seller/dashboard" replace /> },
                                     { path: "dashboard", lazy: seller("SellerDashboard") },
-                                    { path: "onboarding", lazy: seller("StoreOnboarding") },
+                                    { path: "onboarding", element: <Navigate to="/account/sell" replace /> },
                                     { path: "products", lazy: seller("ProductManager") },
                                     { path: "orders", lazy: seller("OrderManager") },
                                     { path: "wallet", lazy: seller("Wallet") },
+                                    { path: "coupons", lazy: seller("SellerCoupons") },
                                     { path: "documents", lazy: seller("Documents") },
+                                    { path: "quotes", lazy: seller("SellerQuotes") },
+                                    { path: "quotes/:id", lazy: seller("SellerQuoteDetail") },
+                                    { path: "assistant", lazy: seller("SellerAssistant") },
                                     { path: "settings", lazy: seller("Settings") },
                                 ],
                             },
@@ -137,6 +147,7 @@ export const AppRouter = createBrowserRouter([
                     { index: true, lazy: admin("AdminOverview") },
                     { path: "orders", lazy: admin("AdminOrders") },
                     { path: "stores", lazy: admin("AdminStores") },
+                    { path: "applications", lazy: admin("AdminSellerApplications") },
                     { path: "products", lazy: admin("AdminProducts") },
                     { path: "users", lazy: admin("AdminUsers") },
                     { path: "carriers", lazy: admin("AdminCarriers") },
@@ -144,6 +155,13 @@ export const AppRouter = createBrowserRouter([
                     { path: "campaigns", lazy: admin("AdminCampaigns") },
                     { path: "banners", lazy: admin("AdminBanners") },
                     { path: "settings", lazy: admin("AdminSettings") },
+                    { path: "finance", lazy: admin("AdminFinance") },
+                    { path: "coupons", lazy: admin("AdminCoupons") },
+                    { path: "reports", lazy: admin("AdminReports") },
+                    { path: "audit", lazy: admin("AdminAudit") },
+                    { path: "support", lazy: admin("AdminSupport") },
+                    { path: "documents", lazy: admin("AdminDocuments") },
+                    { path: "legal", lazy: admin("AdminLegal") },
                 ],
             },
         ],
@@ -176,6 +194,7 @@ export const AppRouter = createBrowserRouter([
                     { path: "shipments", lazy: logistics("LogisticsShipments") },
                     { path: "couriers", lazy: logistics("LogisticsCouriers") },
                     { path: "company", lazy: logistics("LogisticsCompany") },
+                    { path: "finance", lazy: logistics("LogisticsFinance") },
                 ],
             },
         ],

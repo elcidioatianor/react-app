@@ -1,11 +1,21 @@
 const { Op } = require('sequelize');
-const { Order, OrderItem, OrderEvent, Product, Store, Carrier, User, Address, sequelize } = require('../database/models');
+const { Order, OrderItem, OrderEvent, Product, Store, Carrier, User, Address, Payment, Quotation, QuoteRequest, sequelize } = require('../database/models');
+const { sanitizeBilling } = require('../services/invoicing');
 const { quoteForStore, generateTrackingCode, generateDeliveryCode, addBusinessDays } = require('../services/shipping');
 const { recordEvent, notify, STATUS_LABELS } = require('../services/orderEvents');
 const { cityCoords } = require('../config/catalog');
 const { isValidMzPhone, normalizePhone } = require('../lib/phone');
+const { getSettings, commissionFor } = require('../services/settings');
+const payments = require('../services/payments');
+const coupons = require('../services/coupons');
+const ledger = require('../services/ledger');
+const { onDelivered, afterCancelled } = require('../services/orderLifecycle');
+const { round2 } = require('../services/earnings');
+const { audit } = require('../services/audit');
 
-const PAYMENT_METHODS = ['mpesa', 'emola', 'mkesh', 'cash'];
+const PAYMENT_METHODS = ['mpesa', 'emola', 'mkesh', 'bank', 'cash'];
+// Prefixos de cada carteira móvel
+const OPERATOR_PREFIXES = { mpesa: ['84', '85'], emola: ['86', '87'], mkesh: ['82', '83'] };
 const ORDER_STATUSES = ['novo', 'confirmado', 'preparacao', 'enviado', 'em_rota', 'entregue', 'cancelado'];
 
 // Transições permitidas ao vendedor
@@ -88,7 +98,11 @@ exports.quote = async (req, res) => {
  * lojas gera um pedido por loja (marketplace multi-vendedor).
  */
 exports.createOrder = async (req, res) => {
-    const { items, paymentMethod, shipping = {} } = req.body;
+    const { paymentMethod, shipping = {} } = req.body;
+    let { items } = req.body;
+    const quotationId = Number(req.body.quotationId) || null;
+    if (quotationId) items = [{ id: 0 }]; // substituídos pelas linhas da cotação, dentro da transacção
+    if (quotationId && req.body.couponCode) return res.status(400).json({ message: 'Os cupões não se aplicam a cotações (o preço já foi negociado).' });
 
     if (!Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ message: 'O pedido deve conter pelo menos um item.' });
@@ -96,13 +110,43 @@ exports.createOrder = async (req, res) => {
     if (!PAYMENT_METHODS.includes(paymentMethod)) {
         return res.status(400).json({ message: 'Método de pagamento inválido.' });
     }
+    const settings = await getSettings();
+    if (settings.requirePhoneVerification && !req.user.phoneVerifiedAt) {
+        return res.status(403).json({ code: 'PHONE_UNVERIFIED', message: 'Confirme o seu número de telemóvel antes de comprar.' });
+    }
+    // Carteira móvel: número que vai aprovar o pagamento
+    let paymentPhone = null;
+    if (OPERATOR_PREFIXES[paymentMethod]) {
+        paymentPhone = normalizePhone(req.body.paymentPhone || req.user.phone);
+        if (!isValidMzPhone(paymentPhone) || !OPERATOR_PREFIXES[paymentMethod].includes(paymentPhone.slice(0, 2))) {
+            return res.status(400).json({ message: `Indique um número ${payments.LABELS[paymentMethod]} válido (${OPERATOR_PREFIXES[paymentMethod].join(' ou ')}).` });
+        }
+    }
+    if (paymentMethod !== 'cash') {
+        const available = (await payments.availableMethods()).find((m) => m.method === paymentMethod)?.available;
+        if (!available) return res.status(400).json({ message: `${payments.LABELS[paymentMethod]} ainda não está disponível. Escolha outro método.` });
+    }
     const address = await resolveAddress(req.body, req.user.id);
     if (!address.recipientName || !isValidMzPhone(address.phone)) {
         return res.status(400).json({ message: 'Indique o nome e um telemóvel válido para a entrega.' });
     }
 
+    const billing = sanitizeBilling(req.body.billing) || sanitizeBilling(req.user.billing);
+
     const t = await sequelize.transaction();
     try {
+        // Cotação aceite: itens, preços e portes acordados com a loja
+        let quote = null;
+        const quotedPrice = {};
+        if (quotationId) {
+            quote = await Quotation.findByPk(quotationId, { include: [{ model: QuoteRequest, as: 'request' }], transaction: t, lock: t.LOCK.UPDATE });
+            const today = new Date().toISOString().slice(0, 10);
+            if (!quote || quote.request.buyerId !== req.user.id) { await t.rollback(); return res.status(404).json({ message: 'Cotação não encontrada.' }); }
+            if (quote.status !== 'sent' || !['quoted'].includes(quote.request.status)) { await t.rollback(); return res.status(409).json({ message: 'Esta cotação já não está disponível.' }); }
+            if (quote.validUntil < today) { await t.rollback(); return res.status(409).json({ message: 'A cotação expirou. Peça uma revisão à loja.' }); }
+            items = quote.lines.map((l) => ({ id: l.productId, quantity: l.quantity, name: l.name }));
+            for (const l of quote.lines) quotedPrice[l.productId] = round2(Number(l.unitPrice) * (1 - (Number(l.discountPct) || 0) / 100));
+        }
         const ids = [...new Set(items.map(i => Number(i.id)))];
         const products = await Product.findAll({ where: { id: ids, isActive: true }, transaction: t, lock: t.LOCK.UPDATE });
         const byId = Object.fromEntries(products.map(p => [p.id, p]));
@@ -120,14 +164,31 @@ exports.createOrder = async (req, res) => {
                 await t.rollback();
                 return res.status(409).json({ message: `Stock insuficiente para "${product.name}" (disponível: ${product.stock}).` });
             }
+            if (quote && product.storeId !== quote.storeId) {
+                await t.rollback();
+                return res.status(400).json({ message: 'Produto da cotação não pertence à loja.' });
+            }
             product.stock -= quantity;
-            const unitPrice = Math.max(0, product.price - (product.discount || 0));
+            const unitPrice = quote ? quotedPrice[product.id] : Math.max(0, product.price - (product.discount || 0));
             (groups[product.storeId] ||= []).push({
                 productId: product.id,
                 productName: product.name + (item.variation ? ` - ${item.variation}` : ''),
                 quantity,
                 price: unitPrice,
+                category: product.category,
             });
+        }
+
+        // Cupão (opcional): desconto repartido pelas lojas
+        let couponResult = null;
+        if (req.body.couponCode) {
+            try {
+                const lines = Object.entries(groups).flatMap(([storeId, list]) => list.map((i) => ({ storeId, category: i.category, amount: i.price * i.quantity })));
+                couponResult = await coupons.evaluate(req.body.couponCode, { userId: req.user.id, lines, transaction: t });
+            } catch (e) {
+                await t.rollback();
+                return res.status(e.status || 400).json({ message: e.message });
+            }
         }
 
         const stores = await Store.findAll({ where: { id: Object.keys(groups) }, transaction: t });
@@ -158,13 +219,30 @@ exports.createOrder = async (req, res) => {
                 await t.rollback();
                 return res.status(400).json({ message: `"${carrier.name}" não aceita pagamento na entrega.` });
             }
+            // Transportadora com demasiado dinheiro por depositar deixa de aceitar pagamento na entrega
+            if (paymentMethod === 'cash' && Number(settings.codLimit) > 0 && await ledger.codOutstanding(carrier.id, { transaction: t }) >= Number(settings.codLimit)) {
+                await t.rollback();
+                return res.status(400).json({ message: `"${carrier.name}" não aceita pagamento na entrega de momento. Escolha uma carteira móvel.` });
+            }
 
-            const subtotal = groupItems.reduce((acc, i) => acc + i.price * i.quantity, 0);
+            const shippingFee = quote && quote.shippingFee != null ? quote.shippingFee : option.fee;
+            const subtotal = round2(groupItems.reduce((acc, i) => acc + i.price * i.quantity, 0));
+            const discount = round2(couponResult?.byStore[store.id] || 0);
+            const platformDiscount = couponResult?.platformFunded ? discount : 0;
+            const storeDiscount = discount - platformDiscount;
+            // Comissão fixada no momento da compra (por categoria), sobre o valor que o vendedor realmente vende
+            const factor = subtotal > 0 ? (subtotal - storeDiscount) / subtotal : 0;
+            const commissionAmount = round2(groupItems.reduce((a, i) => a + i.price * i.quantity * commissionFor(settings, i.category) / 100, 0) * factor);
             const coords = (address.lat && address.lng && !isPickup) ? [address.lat, address.lng] : (isPickup ? [carrier.lat, carrier.lng] : cityCoords(dest.city, dest.province));
             const order = await Order.create({
                 subtotal,
-                shippingFee: option.fee,
-                total: subtotal + option.fee,
+                shippingFee,
+                discount,
+                platformDiscount,
+                couponCode: discount > 0 ? couponResult.coupon.code : null,
+                commissionAmount,
+                commissionPct: subtotal - storeDiscount > 0 ? round2(commissionAmount / (subtotal - storeDiscount) * 100) : 0,
+                total: round2(subtotal - discount + shippingFee),
                 paymentMethod,
                 deliveryMethod: carrier.type,
                 carrierId: carrier.id,
@@ -182,8 +260,10 @@ exports.createOrder = async (req, res) => {
                 buyerId: req.user.id,
                 storeId: store.id,
                 status: 'novo',
+                billing,
+                quotationId: quote?.id || null,
             }, { transaction: t });
-            await OrderItem.bulkCreate(groupItems.map(i => ({ ...i, orderId: order.id })), { transaction: t });
+            await OrderItem.bulkCreate(groupItems.map(({ category, ...i }) => ({ ...i, orderId: order.id })), { transaction: t });
             await recordEvent(order, { status: 'novo', title: 'Pedido recebido', note: `Envio: ${carrier.name}`, location: `${store.city}`, actorRole: 'buyer' }, { transaction: t });
             await notify(store.ownerId, {
                 type: 'order',
@@ -195,12 +275,26 @@ exports.createOrder = async (req, res) => {
         }
 
         await Promise.all(products.map(p => p.save({ transaction: t })));
+        if (quote) {
+            await quote.update({ status: 'accepted' }, { transaction: t });
+            const events = [...(quote.request.events || []), { type: 'accepted', at: new Date(), by: req.user.id, note: `Pedido #${orders[0].id}` }];
+            await quote.request.update({ status: 'accepted', orderId: orders[0].id, events }, { transaction: t });
+        }
+        if (couponResult) await couponResult.coupon.increment('usedCount', { by: 1, transaction: t });
+        // Pagamento: o dinheiro fica retido na DUBANING até à entrega
+        let payment = null;
+        if (paymentMethod !== 'cash') {
+            payment = await payments.createForOrders(orders, { buyerId: req.user.id, method: paymentMethod, msisdn: paymentPhone, transaction: t });
+        }
         await t.commit();
+        if (payment) payment = await payments.startCharge(payment);
 
         res.status(201).json({
             orders: orders.map(o => ({ id: o.id, total: o.total, trackingCode: o.trackingCode, storeId: o.storeId })),
             count: orders.length,
-            grandTotal: orders.reduce((acc, o) => acc + o.total, 0),
+            grandTotal: round2(orders.reduce((acc, o) => acc + o.total, 0)),
+            discount: couponResult?.total || 0,
+            payment: payment && publicPayment(payment),
         });
     } catch (error) {
         await t.rollback().catch(() => {});
@@ -208,6 +302,17 @@ exports.createOrder = async (req, res) => {
         res.status(500).json({ message: 'Erro ao processar pedido.' });
     }
 };
+
+/** Dados de um pagamento que o comprador pode ver. */
+function publicPayment(p) {
+    return {
+        id: p.id, reference: p.reference, amount: Number(p.amount), method: p.method, status: p.status,
+        msisdn: p.msisdn, failureReason: p.failureReason, paidAt: p.paidAt, expiresAt: p.expiresAt,
+        instructions: p.status === 'awaiting_transfer' ? p.raw : undefined,
+        simulated: p.provider === 'simulated',
+    };
+}
+exports.publicPayment = publicPayment;
 
 // GET /orders/my?status=
 exports.getMyOrders = async (req, res) => {
@@ -238,6 +343,7 @@ async function loadOrderFor(req, id) {
             { model: User, as: 'courier', attributes: ['id', 'name', 'phone'] },
             { model: User, as: 'buyer', attributes: ['id', 'name'] },
             { model: OrderEvent, as: 'events' },
+            { model: Payment, as: 'payment' },
         ],
         order: [[{ model: OrderEvent, as: 'events' }, 'createdAt', 'ASC'], [{ model: OrderEvent, as: 'events' }, 'id', 'ASC']],
     });
@@ -261,6 +367,10 @@ exports.getOrder = async (req, res) => {
         const json = order.toJSON();
         // O código de entrega só é visível para o comprador (é ele que o entrega ao estafeta)
         if (role !== 'buyer' && role !== 'admin') delete json.deliveryCode;
+        // Pagamento: o comprador vê os detalhes (para pagar/tentar de novo); os outros só o estado do pedido
+        json.payment = order.payment && (role === 'buyer' || role === 'admin') ? publicPayment(order.payment) : undefined;
+        delete json.commissionAmount; delete json.commissionPct;
+        if (role === 'seller' || role === 'admin') Object.assign(json, { commissionAmount: order.commissionAmount, commissionPct: order.commissionPct });
         res.json({ ...json, viewerRole: role, allowedTransitions: role === 'seller' ? (SELLER_FLOW[order.status] || []) : [] });
     } catch (error) {
         console.error(error);
@@ -311,19 +421,31 @@ exports.updateOrderStatus = async (req, res) => {
             return res.status(409).json({ message: `Não é possível passar de "${STATUS_LABELS[order.status]}" para "${STATUS_LABELS[status]}".` });
         }
 
-        if (status === 'cancelado' && order.status !== 'cancelado') {
-            await restoreStock(order, t);
-            order.cancelReason = note || 'Cancelado pelo vendedor';
-            if (order.paymentStatus === 'pago') order.paymentStatus = 'reembolsado';
+        // Garantia: não se prepara um pedido pago por carteira/banco antes de o dinheiro entrar
+        if (!isAdmin && status !== 'cancelado' && order.paymentMethod !== 'cash' && order.paymentStatus !== 'pago') {
+            await t.rollback();
+            return res.status(409).json({ message: 'Aguarde a confirmação do pagamento antes de avançar com o pedido.' });
         }
-        if (status === 'entregue') {
+
+        const wasDelivered = order.status === 'entregue';
+        const cancelling = status === 'cancelado' && order.status !== 'cancelado';
+        if (cancelling) {
+            if (!wasDelivered) await restoreStock(order, t);
+            order.cancelReason = note || (isAdmin ? 'Cancelado pela DUBANING' : 'Cancelado pelo vendedor');
+        }
+        if (status === 'entregue' && !wasDelivered) {
             order.deliveredAt = new Date();
-            if (order.paymentMethod === 'cash') order.paymentStatus = 'pago';
+            order.status = status;
+            await onDelivered(order, { transaction: t });
         }
         order.status = status;
         await order.save({ transaction: t });
         await recordEvent(order, { status, note, location: location || (status === 'enviado' ? order.store.city : undefined), actorRole: isAdmin ? 'admin' : 'seller' }, { transaction: t });
         await t.commit();
+        if (cancelling) {
+            if (isAdmin) await audit(req, 'order.cancel', 'order', order.id, { wasDelivered, note });
+            afterCancelled(order, { wasDelivered, actorId: req.user.id, reason: order.cancelReason });
+        }
         res.json(order);
     } catch (error) {
         await t.rollback().catch(() => {});
@@ -400,10 +522,10 @@ exports.cancelByBuyer = async (req, res) => {
         await restoreStock(order, t);
         order.status = 'cancelado';
         order.cancelReason = req.body.reason || 'Cancelado pelo cliente';
-        if (order.paymentStatus === 'pago') order.paymentStatus = 'reembolsado';
         await order.save({ transaction: t });
         await recordEvent(order, { status: 'cancelado', note: order.cancelReason, actorRole: 'buyer' }, { transaction: t });
         await t.commit();
+        afterCancelled(order, { reason: order.cancelReason });
         res.json(order);
     } catch (error) {
         await t.rollback().catch(() => {});
@@ -414,21 +536,25 @@ exports.cancelByBuyer = async (req, res) => {
 
 // POST /orders/:id/confirm-receipt — comprador confirma que recebeu
 exports.confirmReceipt = async (req, res) => {
+    const t = await sequelize.transaction();
     try {
-        const order = await Order.findOne({ where: { id: req.params.id, buyerId: req.user.id } });
-        if (!order) return res.status(404).json({ message: 'Pedido não encontrado.' });
+        const order = await Order.findOne({ where: { id: req.params.id, buyerId: req.user.id }, transaction: t, lock: t.LOCK.UPDATE });
+        if (!order) { await t.rollback(); return res.status(404).json({ message: 'Pedido não encontrado.' }); }
         if (!['enviado', 'em_rota'].includes(order.status)) {
+            await t.rollback();
             return res.status(409).json({ message: 'Só pode confirmar a recepção de pedidos enviados.' });
         }
         order.status = 'entregue';
         order.deliveredAt = new Date();
-        if (order.paymentMethod === 'cash') order.paymentStatus = 'pago';
-        await order.save();
-        await recordEvent(order, { status: 'entregue', title: 'Recepção confirmada pelo cliente', actorRole: 'buyer' });
+        await onDelivered(order, { transaction: t });
+        await order.save({ transaction: t });
+        await recordEvent(order, { status: 'entregue', title: 'Recepção confirmada pelo cliente', actorRole: 'buyer' }, { transaction: t });
+        await t.commit();
         const store = await Store.findByPk(order.storeId);
         await notify(store?.ownerId, { type: 'order', title: `Pedido #${order.id} entregue`, body: 'O cliente confirmou a recepção.', link: '/seller/orders' });
         res.json(order);
     } catch (error) {
+        await t.rollback().catch(() => {});
         console.error(error);
         res.status(500).json({ message: 'Erro ao confirmar recepção.' });
     }

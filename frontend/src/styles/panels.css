@@ -9,7 +9,7 @@
 .dz-auth__brand { display: none; position: relative; color: #fff; padding: 56px; background: linear-gradient(150deg, #C2410C 0%, #EA580C 55%, #F59E0B 100%); overflow: hidden; }
 @media (min-width: 992px) { .dz-auth__brand { display: flex; flex-direction: column; justify-content: space-between; } }
 .dz-auth__brand::after { content: ""; position: absolute; inset: auto -120px -160px auto; width: 420px; height: 420px; border-radius: 50%; background: rgba(255,255,255,.08); }
-.dz-auth__brand .dz-logo span:first-child, .dz-auth__brand .dz-logo span:last-child { color: #fff; }
+.dz-auth__brand .dz-logo span:first-of-type, .dz-auth__brand .dz-logo span:last-of-type { color: #fff; }
 .dz-auth__brand h1 { font-family: 'Rubik', sans-serif; font-weight: 800; font-size: 2.4rem; line-height: 1.1; letter-spacing: -.02em; }
 .dz-auth__perk { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 14px; }
 .dz-auth__perk i { font-size: 1.25rem; background: rgba(255,255,255,.18); border-radius: 10px; width: 40px; height: 40px; display: grid; place-items: center; flex-shrink: 0; }
@@ -44,7 +44,7 @@
 /* ---------- Painéis (shell com sidebar) ---------- */
 .dz-shell { min-height: 100vh; background: var(--dz-bg); }
 .dz-shell__side { position: fixed; inset: 0 auto 0 0; width: 248px; background: #0F172A; color: #CBD5E1; display: flex; flex-direction: column; z-index: 1030; transition: transform 200ms ease; }
-.dz-shell__side .dz-logo span:last-child { color: #fff; }
+.dz-shell__side .dz-logo span:last-of-type { color: #fff; }
 .dz-shell__brand { padding: 20px 20px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .dz-shell__badge { display: inline-block; margin-top: 6px; font-size: .7rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; background: rgba(234,88,12,.2); color: #FDBA74; padding: 2px 8px; border-radius: 999px; }
 .dz-shell__nav { padding: 12px; flex: 1; overflow-y: auto; }
@@ -307,3 +307,4 @@ a.dz-kpi:hover { border-color: #FED7AA; color: inherit; }
 .dz-acc-hero__chip-link { display: inline-flex; align-items: center; gap: 6px; font-size: .75rem; font-weight: 700; color: var(--dz-orange-600); background: #fff; padding: 3px 10px; border-radius: 999px; text-decoration: none; }
 .dz-acc-hero__chip-link:hover { color: var(--dz-orange-600); background: var(--dz-orange-50); }
 .dz-hover-lift { transition: transform 150ms, box-shadow 150ms; } .dz-hover-lift:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+.dz-auth__brand .dz-brandmark { box-shadow: 0 0 0 2px rgba(255,255,255,.95); }

@@ -12,7 +12,7 @@ const BENEFITS = [
 export function Sell() {
     const { isAuthenticated, user } = useAuthContext();
     const isSeller = user?.role === "seller";
-    const cta = isSeller ? "/seller/dashboard" : isAuthenticated ? "/seller/onboarding" : "/register?role=seller";
+    const cta = isSeller ? "/seller/dashboard" : isAuthenticated ? "/account/sell" : "/register?role=seller";
 
     return (
         <div className="container py-3">
@@ -22,7 +22,7 @@ export function Sell() {
                         <span className="badge rounded-pill mb-3" style={{ background: "var(--dz-orange)" }}>Para vendedores e PMEs</span>
                         <h1 className="fw-bold text-white" style={{ fontFamily: "Rubik" }}>Venda para todo Moçambique</h1>
                         <p className="lead" style={{ color: "#CBD5E1" }}>Abra a sua loja grátis em 5 minutos. Só paga uma comissão de {PLATFORM.commissionPct}% quando vende.</p>
-                        <Link to={cta} className="btn btn-dz btn-lg px-5">{isSeller ? "Ir para o meu painel" : "Abrir a minha loja"}</Link>
+                        <Link to={cta} className="btn btn-dz btn-lg px-5">{isSeller ? "Ir para o meu painel" : "Candidatar-me a vendedor"}</Link>
                     </div>
                 </div>
             </section>

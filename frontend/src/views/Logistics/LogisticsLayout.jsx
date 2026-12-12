@@ -6,6 +6,7 @@ const NAV = [
     { to: "/logistics/shipments", icon: "bi-box-seam", label: "Envios" },
     { to: "/logistics/couriers", icon: "bi-person-badge", label: "Estafetas" },
     { group: "Empresa" },
+    { to: "/logistics/finance", icon: "bi-cash-coin", label: "Finanças" },
     { to: "/logistics/company", icon: "bi-building", label: "Perfil e tarifas" },
 ];
 

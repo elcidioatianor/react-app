@@ -1,6 +1,8 @@
 const bcrypt = require('bcryptjs');
 const { Op, fn, col, literal } = require('sequelize');
-const { User, Store, Product, Order, OrderItem, Carrier, Review, sequelize } = require('../database/models');
+const { User, Store, Product, Order, OrderItem, Carrier, Review, LedgerEntry, AuditLog, sequelize } = require('../database/models');
+const { onDelivered, afterCancelled } = require('../services/orderLifecycle');
+const { audit } = require('../services/audit');
 const { recordEvent, notify } = require('../services/orderEvents');
 const { isValidMzPhone, normalizePhone, phoneVariants } = require('../lib/phone');
 const { passwordProblem } = require('./auth');
@@ -22,13 +24,15 @@ exports.stats = async (req, res) => {
         // Dias em UTC (a base de dados guarda datas em UTC)
         const now = new Date();
         const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 13));
-        const [usersByRole, storeCount, verifiedStores, productCount, ordersByStatus, gmv, recent, topStores] = await Promise.all([
+        const [usersByRole, storeCount, verifiedStores, productCount, ordersByStatus, gmv, productsDelivered, recent, topStores] = await Promise.all([
             User.findAll({ attributes: ['role', [fn('COUNT', col('id')), 'n']], group: ['role'], raw: true }),
             Store.count(),
             Store.count({ where: { verified: true } }),
             Product.count({ where: { isActive: true } }),
             Order.findAll({ attributes: ['status', [fn('COUNT', col('id')), 'n'], [fn('SUM', col('total')), 'sum']], group: ['status'], raw: true }),
             Order.sum('total', { where: { status: 'entregue' } }),
+            // Comissão efectiva: livro-razão (por categoria, menos estornos)
+            LedgerEntry.sum('amount', { where: { accountType: 'platform', kind: ['commission', 'refund_commission'] } }).then(v => Number(v) || 0),
             Order.findAll({
                 attributes: [[fn('DATE_FORMAT', col('created_at'), '%Y-%m-%d'), 'day'], [fn('COUNT', col('id')), 'orders'], [fn('SUM', col('total')), 'value']],
                 where: { createdAt: { [Op.gte]: since }, status: { [Op.ne]: 'cancelado' } },
@@ -55,7 +59,7 @@ exports.stats = async (req, res) => {
             products: productCount,
             orders: statusMap,
             gmv: gmv || 0,
-            commission: Math.round((gmv || 0) * COMMISSION),
+            commission: Math.round(productsDelivered),
             commissionRate: COMMISSION,
             series,
             topStores: topStores.map(s => ({ storeId: s.storeId, name: s.store?.name, city: s.store?.city, value: Number(s.get('value')), orders: Number(s.get('orders')) })),
@@ -258,28 +262,46 @@ exports.publicCarriers = async (req, res) => {
 };
 
 exports.forceStatus = async (req, res) => {
-    // Intervenção administrativa num pedido (disputas)
-    const order = await Order.findByPk(req.params.id, { include: [{ model: OrderItem, as: 'items' }] });
-    if (!order) return res.status(404).json({ message: 'Pedido não encontrado.' });
+    // Intervenção administrativa num pedido (disputas). Os efeitos de dinheiro (livro-razão,
+    // reembolso pela operadora) são tratados em services/orderLifecycle.
     const { status, note } = req.body;
+    if (!['novo', 'confirmado', 'preparacao', 'enviado', 'em_rota', 'entregue', 'cancelado'].includes(status)) return res.status(400).json({ message: 'Estado inválido.' });
     const t = await sequelize.transaction();
     try {
-        if (status === 'cancelado' && order.status !== 'cancelado') {
-            await Promise.all(order.items.map(i => Product.increment('stock', { by: i.quantity, where: { id: i.productId }, transaction: t })));
-            if (order.paymentStatus === 'pago') order.paymentStatus = 'reembolsado';
+        const order = await Order.findByPk(req.params.id, { include: [{ model: OrderItem, as: 'items' }], transaction: t, lock: t.LOCK.UPDATE });
+        if (!order) { await t.rollback(); return res.status(404).json({ message: 'Pedido não encontrado.' }); }
+        const wasDelivered = order.status === 'entregue';
+        const cancelling = status === 'cancelado' && order.status !== 'cancelado';
+        if (cancelling) {
+            if (!wasDelivered) await Promise.all(order.items.map(i => Product.increment('stock', { by: i.quantity, where: { id: i.productId }, transaction: t })));
             order.cancelReason = note || 'Cancelado pela administração';
         }
-        if (status === 'entregue') order.deliveredAt = new Date();
+        if (status === 'entregue' && !wasDelivered) {
+            order.deliveredAt = new Date();
+            order.status = status;
+            await onDelivered(order, { transaction: t });
+        }
         order.status = status;
         await order.save({ transaction: t });
         await recordEvent(order, { status, note: note || 'Actualizado pela equipa DUBANING', actorRole: 'admin' }, { transaction: t });
         await t.commit();
+        await audit(req, 'order.force_status', 'order', order.id, { status, note, wasDelivered });
+        if (cancelling) afterCancelled(order, { wasDelivered, actorId: req.user.id, reason: order.cancelReason });
         res.json(order);
     } catch (e) {
         await t.rollback().catch(() => {});
         console.error(e);
         res.status(500).json({ message: 'Erro ao actualizar pedido.' });
     }
+};
+
+// GET /admin/audit?entity=&limit=
+exports.auditLog = async (req, res) => {
+    const where = {};
+    if (req.query.entity) where.entity = req.query.entity;
+    if (req.query.action) where.action = { [Op.like]: `${String(req.query.action).replace(/[%_]/g, '')}%` };
+    const rows = await AuditLog.findAll({ where, include: [{ model: User, as: 'actor', attributes: ['id', 'name'] }], order: [['createdAt', 'DESC']], limit: Math.min(500, Number(req.query.limit) || 200) });
+    res.json(rows);
 };
 
 exports.reviewsCount = () => Review.count();

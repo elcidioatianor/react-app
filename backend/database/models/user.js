@@ -1,5 +1,6 @@
 'use strict'
 const { Model } = require('sequelize')
+const json = require('./_json')
 
 module.exports = (sequelize, DataTypes) => {
   class User extends Model {
@@ -32,6 +33,14 @@ module.exports = (sequelize, DataTypes) => {
         type: DataTypes.STRING(20),
         allowNull: false
       },
+
+      // Telemóvel confirmado por SMS (exigido para comprar quando a definição está activa)
+      phoneVerifiedAt: DataTypes.DATE,
+
+      // Dados para faturas em nome de empresa: { name, nuit, address, city }
+      billing: json(DataTypes, 'billing', null),
+      // Preferências de alertas: { smsMoney, smsOrders, smsMarketing } (alertas de segurança são sempre enviados)
+      notificationPrefs: json(DataTypes, 'notificationPrefs', null),
 
       email: {
         type: DataTypes.STRING(100),

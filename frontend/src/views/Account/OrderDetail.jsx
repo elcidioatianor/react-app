@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { PaymentStatus } from "../../components/PaymentStatus";
 import { Link, useParams } from "react-router-dom";
 import { Modal } from "react-bootstrap";
 import { useLoader } from "../../hooks/useLoader";
 import { http, errorMessage } from "../../services/api";
 import { useNotification } from "../../contexts/NotificationContext";
 import { StatusBadge } from "../../components/StatusBadge";
+import { OrderDocuments } from "../../components/FiscalDocuments";
 import { OrderStepper, OrderTimeline } from "../../components/OrderTracking";
 import { MapView } from "../../components/maps/MapView";
 import { formatCurrency, formatPhone } from "../../services/format";
@@ -133,11 +135,15 @@ export function OrderDetail() {
                         <div className="dz-panel__body small">
                             <div className="d-flex justify-content-between mb-1"><span>Subtotal</span><span>{formatCurrency(order.subtotal ?? order.total - (order.shippingFee || 0))}</span></div>
                             <div className="d-flex justify-content-between mb-2"><span>Envio ({order.carrier?.name || "—"})</span><span>{order.shippingFee ? formatCurrency(order.shippingFee) : "Grátis"}</span></div>
+                            {order.discount > 0 && <div className="d-flex justify-content-between mb-2 text-success"><span>Cupão {order.couponCode}</span><span>−{formatCurrency(order.discount)}</span></div>}
                             <div className="d-flex justify-content-between fw-bold fs-6 border-top pt-2"><span>Total</span><span style={{ color: "var(--dz-orange)" }}>{formatCurrency(order.total)}</span></div>
                             <div className="d-flex justify-content-between mt-2 text-muted">
                                 <span>{PAYMENT_LABELS[order.paymentMethod] || order.paymentMethod}</span>
                                 {pay && <span style={{ color: pay.color }} className="fw-semibold">{pay.label}</span>}
                             </div>
+                            {order.payment && order.paymentStatus === "pendente" && order.status !== "cancelado" && (
+                                <div className="mt-3"><PaymentStatus payment={order.payment} onChange={(p) => p.status === "succeeded" && reload?.()} /></div>
+                            )}
                         </div>
                     </section>
 
@@ -164,6 +170,8 @@ export function OrderDetail() {
                         </div>
                     </section>
 
+                    <OrderDocuments orderId={order.id} />
+
                     <section className="dz-section d-grid gap-2">
                         {["enviado", "em_rota"].includes(order.status) && (
                             <button className="btn btn-success" disabled={busy} onClick={() => act(() => http.post(`/orders/${order.id}/confirm-receipt`), "Obrigado! Recepção confirmada.")}>
@@ -171,10 +179,7 @@ export function OrderDetail() {
                             </button>
                         )}
                         <Link to={`/chat/${order.store?.ownerId}`} className="btn btn-outline-secondary"><i className="bi bi-chat-dots me-1"></i>Falar com o vendedor</Link>
-                        <div className="d-flex gap-2">
-                            <Link to={`/orders/${order.id}/document?type=invoice`} className="btn btn-outline-secondary flex-fill"><i className="bi bi-receipt me-1"></i>Factura</Link>
-                            <Link to={`/track/${order.trackingCode}`} className="btn btn-outline-secondary flex-fill"><i className="bi bi-share me-1"></i>Link de rastreio</Link>
-                        </div>
+                        <Link to={`/track/${order.trackingCode}`} className="btn btn-outline-secondary"><i className="bi bi-share me-1"></i>Link de rastreio</Link>
                         {["novo", "confirmado"].includes(order.status) && (
                             <button className="btn btn-link text-danger text-decoration-none" onClick={() => setCancelOpen(true)}>Cancelar pedido</button>
                         )}

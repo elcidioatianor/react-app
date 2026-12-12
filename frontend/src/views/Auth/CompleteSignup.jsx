@@ -29,10 +29,10 @@ export function CompleteSignup() {
         setBusy(true);
         setError("");
         try {
-            const res = await http.post("/auth/google/complete", { signupToken: state.signupToken, phone, role });
+            const res = await http.post("/auth/google/complete", { signupToken: state.signupToken, phone, role, acceptTerms: true });
             loginWithSession(res.user);
             addNotification("Conta criada. Bem-vindo!", "success");
-            navigate(role === "seller" ? "/seller/onboarding" : state.from || homeForRole(res.user?.role), { replace: true });
+            navigate(role === "seller" ? "/account/sell" : state.from || homeForRole(res.user?.role), { replace: true });
         } catch (err) {
             setError(errorMessage(err));
         } finally {
@@ -64,7 +64,7 @@ export function CompleteSignup() {
                 </div>
                 <div className="form-check mb-4">
                     <input className="form-check-input" type="checkbox" id="cs-terms" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
-                    <label className="form-check-label small" htmlFor="cs-terms">Li e aceito os <Link to="/terms" target="_blank">Termos</Link> e a <Link to="/privacy" target="_blank">Privacidade</Link></label>
+                    <label className="form-check-label small" htmlFor="cs-terms">Li e aceito os <Link to="/legal/terms" target="_blank">Termos</Link> e a <Link to="/legal/privacy" target="_blank">Privacidade</Link></label>
                 </div>
                 <button className="btn btn-dz btn-lg w-100" disabled={busy}>{busy && <span className="spinner-border spinner-border-sm me-2" />}Criar conta</button>
             </form>

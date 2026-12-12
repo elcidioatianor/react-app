@@ -206,6 +206,16 @@ function OrderPanel({ id, onClose, onChanged }) {
     );
 }
 
+/** Exporta os pedidos visíveis para CSV (abre no Excel com acentos correctos). */
+function exportCsv(orders) {
+    const head = ["Pedido", "Data", "Estado", "Cliente", "Telemóvel", "Cidade", "Produtos", "Subtotal", "Desconto", "Portes", "Total", "Pagamento", "Estado pagamento", "Rastreio"];
+    const rows = orders.map((o) => [o.id, new Date(o.createdAt).toLocaleString("pt-PT"), o.status, o.customerName, o.customerPhone, o.deliveryCity, (o.items || []).map((i) => `${i.quantity}x ${i.productName}`).join(" | "), o.subtotal, o.discount || 0, o.shippingFee, o.total, o.paymentMethod, o.paymentStatus, o.trackingCode]);
+    const csv = [head, ...rows].map((r) => r.map((c) => `"${String(c ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" })), download: `pedidos-${new Date().toISOString().slice(0, 10)}.csv` });
+    a.click();
+    URL.revokeObjectURL(a.href);
+}
+
 export function OrderManager() {
     const { data, loading, error, reload } = useLoader("/orders/store");
     const [filter, setFilter] = useState("all");
@@ -221,7 +231,10 @@ export function OrderManager() {
         <div>
             <div className="dz-page-head">
                 <div><h1>Pedidos</h1><p>Confirme, prepare e envie as encomendas dos seus clientes.</p></div>
-                <input type="search" className="form-control" style={{ maxWidth: 280 }} placeholder="Nº, cliente ou código de rastreio" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Procurar pedidos" />
+                <div className="d-flex gap-2">
+                    <input type="search" className="form-control" style={{ maxWidth: 280 }} placeholder="Nº, cliente ou código de rastreio" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Procurar pedidos" />
+                    <button className="btn btn-light border text-nowrap" onClick={() => exportCsv(orders)} disabled={!orders.length} title="Abre no Excel"><i className="bi bi-download me-1"></i>Exportar</button>
+                </div>
             </div>
 
             <div className="dz-account__tabs mb-3">

@@ -47,12 +47,31 @@ process.on('exit', (code) => {
   console.log('Server shut down!')
 })
 
+// Tarefas periódicas: cancelar pedidos cujo pagamento expirou (repõe o stock)
+function startJobs() {
+  const { expireUnpaid } = require('./services/payments')
+  const run = () => expireUnpaid().then((n) => n && console.log(`[jobs] ${n} pedido(s) cancelado(s) por falta de pagamento`)).catch((e) => console.error('[jobs]', e.message))
+  setTimeout(run, 30000)
+  setInterval(run, 10 * 60 * 1000).unref()
+  const { expireJob } = require('./controllers/quotes')
+  const quotes = () => expireJob().then((n) => n && console.log(`[jobs] ${n} cotação(ões) expirada(s)`)).catch((e) => console.error('[jobs]', e.message))
+  setTimeout(quotes, 45000)
+  setInterval(quotes, 60 * 60 * 1000).unref()
+  // Faturas-recibo mensais de comissões e taxas (emite as do mês anterior que faltarem)
+  const { runPeriod } = require('./services/commissionInvoices')
+  const invoices = () => runPeriod().then((r) => r.issued && console.log(`[jobs] ${r.issued} fatura(s) de comissões de ${r.period}`)).catch((e) => console.error('[jobs]', e.message))
+  setTimeout(invoices, 60 * 1000).unref()
+  setInterval(invoices, 6 * 60 * 60 * 1000).unref()
+  require('./services/legal').ready().catch((e) => console.error('[legal]', e.message))
+}
+
 connect()
   .then(() => {
     //Listen on provided port, on all network interfaces
     server.listen(port);
     console.log('\n[*] Servidor rodando na porta ' + port)
     if (process.env.RUN_SEEDS === 'true') runSeeds()
+    startJobs()
   })
   .catch(err => {
     console.error('[!] Erro ao iniciar o servidor: ' + err.message)

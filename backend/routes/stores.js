@@ -11,7 +11,7 @@ router.post('/', authenticate, storeController.createStore);
 router.get('/my-store', authenticate, storeController.getMyStore);
 router.put('/', authenticate, storeController.updateStore);
 router.get('/dashboard-stats', authenticate, storeController.getDashboardStats);
-router.get('/wallet', authenticate, storeController.getStoreWallet);
+router.get('/wallet', authenticate, (req, res) => { req.query.owner = 'store'; return require('../controllers/finance').wallet(req, res); });
 
 // Público
 router.get('/', storeController.getPublicStores);

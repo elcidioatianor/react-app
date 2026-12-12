@@ -6,6 +6,7 @@ import { http, errorMessage } from "../../services/api";
 import { useNotification } from "../../contexts/NotificationContext";
 import { ImageUploader } from "../../components/ImageUploader";
 import { formatCurrency } from "../../services/format";
+import { usePlatform } from "../../services/platform";
 import { CATEGORIES, PLACEHOLDER_IMG } from "../../constants/catalog";
 
 const EMPTY_FORM = { name: "", price: "", discount: "", category: CATEGORIES[0].name, stock: "", description: "", images: [], variations: "", isActive: true };
@@ -23,6 +24,7 @@ function ProductForm({ value, onChange, errors }) {
     const price = parseFloat(value.price) || 0;
     const discount = parseFloat(value.discount) || 0;
     const final = Math.max(0, price - discount);
+    const { commissionPct = 0 } = usePlatform();
     const pct = price > 0 && discount > 0 ? Math.round((discount / price) * 100) : 0;
 
     return (
@@ -76,7 +78,7 @@ function ProductForm({ value, onChange, errors }) {
                     <div className="col-12">
                         <div className="p-2 px-3 rounded-3 small d-flex flex-wrap gap-3" style={{ background: "var(--dz-orange-50)" }}>
                             <span>O cliente paga <strong style={{ color: "var(--dz-orange)" }}>{formatCurrency(final)}</strong>{pct > 0 && <span className="badge bg-danger ms-2">-{pct}%</span>}</span>
-                            <span className="text-muted">Recebe ≈ {formatCurrency(final * 0.92)} após comissão de 8%</span>
+                            <span className="text-muted">Recebe ≈ {formatCurrency(final * (1 - commissionPct / 100))} após comissão de {commissionPct}%</span>
                         </div>
                     </div>
                 )}
@@ -146,6 +148,17 @@ export function ProductManager() {
             setData((list) => list.map((x) => (x.id === p.id ? { ...x, isActive: !x.isActive } : x)));
         } catch (err) {
             addNotification(errorMessage(err, "Não foi possível alterar o estado"), "error");
+        }
+    };
+
+    const duplicate = async (p) => {
+        try {
+            const copy = await http.post(`/products/${p.id}/duplicate`, {});
+            addNotification("Cópia criada (escondida). Edite e publique quando estiver pronta.", "success");
+            reload();
+            open(copy);
+        } catch (err) {
+            addNotification(errorMessage(err), "error");
         }
     };
 
@@ -227,6 +240,7 @@ export function ProductManager() {
                                         </td>
                                         <td className="text-end text-nowrap">
                                             <button className="btn btn-sm btn-outline-secondary me-1" onClick={() => open(p)} aria-label={`Editar ${p.name}`}><i className="bi bi-pencil"></i></button>
+                                            <button className="btn btn-sm btn-outline-secondary me-1" onClick={() => duplicate(p)} aria-label={`Duplicar ${p.name}`} title="Duplicar"><i className="bi bi-copy"></i></button>
                                             <button className="btn btn-sm btn-link text-danger" onClick={() => remove(p)} aria-label={`Apagar ${p.name}`}><i className="bi bi-trash"></i></button>
                                         </td>
                                     </tr>

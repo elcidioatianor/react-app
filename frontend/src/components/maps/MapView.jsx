@@ -32,7 +32,7 @@ export function MapView({ markers = [], route, className = "", size = "", zoom =
         >
             <TileLayer
                 attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             />
             {route && route.filter(Boolean).length > 1 && (
                 <Polyline positions={route.filter(Boolean)} pathOptions={{ color: "#EA580C", weight: 4, dashArray: "8 8", opacity: 0.8 }} />

@@ -12,6 +12,11 @@ Documentação complementar:
 - [docs/API.md](docs/API.md) — referência de todos os endpoints
 - [docs/PROJECT_CHECKLIST.md](docs/PROJECT_CHECKLIST.md) — estado de cada funcionalidade e pendentes
 - [docs/DEPLOY.md](docs/DEPLOY.md) — servidor de testes https://dubaning.zbizplus.online (Docker + Railway)
+- [docs/AVALIACAO.md](docs/AVALIACAO.md) — avaliação do sistema, comparação com outros marketplaces, comissões e levantamentos
+- [docs/PAGAMENTOS.md](docs/PAGAMENTOS.md) — M-Pesa, e-Mola, mKesh, banco, livro-razão e levantamentos (como ligar as APIs reais)
+- [docs/KYC.md](docs/KYC.md) — candidaturas a vendedor, verificação de identidade e documentos
+- [docs/COTACOES_FATURACAO.md](docs/COTACOES_FATURACAO.md) — pedidos de cotação, faturas, recibos, notas de crédito e IVA
+- [docs/ASSISTENTE_IA.md](docs/ASSISTENTE_IA.md) — assistente virtual, atendimento humano e pacote IA das lojas
 - [design-system/dubaning/MASTER.md](design-system/dubaning/MASTER.md) — regras de design
 
 ---

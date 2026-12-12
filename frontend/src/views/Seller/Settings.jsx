@@ -13,6 +13,8 @@ function SettingsForm({ store, onSaved }) {
         name: store.name || "", description: store.description || "", category: store.category || "",
         logoUrl: store.logoUrl || "", phone: store.phone || "", province: store.province || "Maputo Cidade",
         city: store.city || "", address: store.address || "", lat: store.lat, lng: store.lng,
+        legalName: store.legalName || "", nuit: store.nuit || "", vatRegime: store.vatRegime || "isento",
+        vatExemptionReason: store.vatExemptionReason || "", invoiceFooter: store.invoiceFooter || "", acceptsQuotes: store.acceptsQuotes !== false,
     });
     const [busy, setBusy] = useState(false);
     const set = (e) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
@@ -20,6 +22,8 @@ function SettingsForm({ store, onSaved }) {
     const save = async (e) => {
         e.preventDefault();
         if (form.name.trim().length < 2 || !form.city) return addNotification("Indique o nome e a cidade da loja.", "warning");
+        if (form.nuit && form.nuit.replace(/\D/g, "").length !== 9) return addNotification("O NUIT tem 9 dígitos.", "warning");
+        if (form.vatRegime === "normal" && !form.nuit) return addNotification("Para liquidar IVA indique o NUIT.", "warning");
         setBusy(true);
         try {
             await http.put("/stores", form);
@@ -66,6 +70,45 @@ function SettingsForm({ store, onSaved }) {
                         </div>
                     </div>
                 </section>
+
+                <section className="dz-panel" id="fiscal">
+                    <div className="dz-panel__head"><h2><i className="bi bi-receipt me-2"></i>Dados fiscais e faturação</h2><Link to="/seller/documents" className="small">Ver documentos</Link></div>
+                    <div className="dz-panel__body row g-3">
+                        <div className="col-md-7">
+                            <label className="form-label small fw-semibold" htmlFor="s-legal">Nome legal / firma</label>
+                            <input id="s-legal" name="legalName" className="form-control" value={form.legalName} onChange={set} placeholder="Ex.: Comercial Silva, Lda" />
+                        </div>
+                        <div className="col-md-5">
+                            <label className="form-label small fw-semibold" htmlFor="s-nuit">NUIT</label>
+                            <input id="s-nuit" name="nuit" inputMode="numeric" className="form-control" value={form.nuit} onChange={set} placeholder="9 dígitos" />
+                        </div>
+                        <div className="col-md-6">
+                            <label className="form-label small fw-semibold" htmlFor="s-vat">Regime de IVA</label>
+                            <select id="s-vat" name="vatRegime" className="form-select" value={form.vatRegime} onChange={set}>
+                                <option value="isento">Isento</option>
+                                <option value="simplificado">Regime simplificado</option>
+                                <option value="normal">Regime normal (liquida IVA 16%)</option>
+                            </select>
+                        </div>
+                        {form.vatRegime !== "normal" && (
+                            <div className="col-md-6">
+                                <label className="form-label small fw-semibold" htmlFor="s-exempt">Motivo da isenção (na fatura)</label>
+                                <input id="s-exempt" name="vatExemptionReason" className="form-control" maxLength={200} value={form.vatExemptionReason} onChange={set} placeholder="Ex.: Isento ao abrigo do art. 9 do CIVA" />
+                            </div>
+                        )}
+                        <div className="col-12">
+                            <label className="form-label small fw-semibold" htmlFor="s-footer">Texto no rodapé das faturas (opcional)</label>
+                            <input id="s-footer" name="invoiceFooter" className="form-control" maxLength={500} value={form.invoiceFooter} onChange={set} placeholder="Ex.: Banco X · NIB … · Obrigado pela preferência" />
+                        </div>
+                        <div className="col-12">
+                            <div className="form-check form-switch">
+                                <input className="form-check-input" type="checkbox" id="s-quotes" checked={form.acceptsQuotes} onChange={(e) => setForm((f) => ({ ...f, acceptsQuotes: e.target.checked }))} />
+                                <label className="form-check-label small" htmlFor="s-quotes">Aceitar pedidos de cotação (compras em quantidade / empresas)</label>
+                            </div>
+                        </div>
+                        <small className="text-muted col-12">Os preços dos produtos são finais. No regime normal o IVA (16%) é discriminado na fatura a partir do preço. Sem NUIT, a loja emite recibos em vez de faturas. Confirme o regime com o seu contabilista.</small>
+                    </div>
+                </section>
             </div>
 
             <div className="col-lg-5 d-grid gap-3 align-content-start">
@@ -107,7 +150,7 @@ export function Settings() {
             {loading && !store ? (
                 <div className="text-center py-5"><span className="spinner-border text-secondary" /></div>
             ) : error ? (
-                <div className="dz-section dz-empty"><i className="bi bi-shop"></i>Ainda não tem loja.<div className="mt-3"><Link to="/seller/onboarding" className="btn btn-dz px-4">Criar loja</Link></div></div>
+                <div className="dz-section dz-empty"><i className="bi bi-shop"></i>Ainda não tem loja.<div className="mt-3"><Link to="/account/sell" className="btn btn-dz px-4">Candidatar-me a vendedor</Link></div></div>
             ) : (
                 <SettingsForm key={store.id + (store.updatedAt || "")} store={store} onSaved={reload} />
             )}

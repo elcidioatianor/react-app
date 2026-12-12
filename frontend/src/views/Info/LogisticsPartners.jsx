@@ -142,7 +142,7 @@ export function LogisticsPartners() {
                             <div className="d-flex flex-wrap gap-2">{PROVINCES.map((p) => <button type="button" key={p} className={`dz-pill-btn ${f.provinces.includes(p) ? "active" : ""}`} onClick={() => toggleProv(p)} aria-pressed={f.provinces.includes(p)}>{p}</button>)}</div>
                         </div>
                         <div className="col-12"><label className="form-label small fw-semibold" htmlFor="ap-m">Fale-nos da sua operação</label><textarea id="ap-m" rows={3} className="form-control" value={f.message} onChange={set("message")} placeholder="Rotas, armazéns, horários, experiência com comércio electrónico…" maxLength={1000} /></div>
-                        <div className="col-12"><div className="form-check"><input className="form-check-input" type="checkbox" id="ap-a" checked={f.accept} onChange={set("accept")} /><label className="form-check-label small" htmlFor="ap-a">Autorizo a DUBANING a usar estes dados para analisar a candidatura (<Link to="/privacy">Privacidade</Link>).</label></div></div>
+                        <div className="col-12"><div className="form-check"><input className="form-check-input" type="checkbox" id="ap-a" checked={f.accept} onChange={set("accept")} /><label className="form-check-label small" htmlFor="ap-a">Autorizo a DUBANING a usar estes dados para analisar a candidatura (<Link to="/legal/privacy">Privacidade</Link>).</label></div></div>
                         <div className="col-12 text-end"><button className="btn btn-dz btn-lg px-5" disabled={busy}>{busy && <span className="spinner-border spinner-border-sm me-2" />}Enviar candidatura</button></div>
                     </form>
                 )}

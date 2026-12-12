@@ -55,7 +55,7 @@ export function Login() {
             title="Entrar"
             subtitle="Bem-vindo de volta à DUBANING"
             heading="Compre e venda em todo o Moçambique"
-            footer={<>Ao continuar, aceita os <Link to="/terms">Termos de Uso</Link> e a <Link to="/privacy">Política de Privacidade</Link>.</>}
+            footer={<>Ao continuar, aceita os <Link to="/legal/terms">Termos e Condições</Link> e a <Link to="/legal/privacy">Política de Privacidade</Link>.</>}
         >
             {location.state?.message && <div className="alert alert-info small py-2">{location.state.message}</div>}
             {formError && <div className="alert alert-danger small py-2" role="alert"><i className="bi bi-exclamation-circle me-2"></i>{formError}</div>}

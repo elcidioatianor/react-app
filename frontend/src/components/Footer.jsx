@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { CATEGORIES } from "../constants/catalog";
+import { BrandMark } from "./BrandMark";
 
 export function Footer() {
     return (
@@ -7,8 +8,8 @@ export function Footer() {
             <div className="container py-5">
                 <div className="row g-4">
                     <div className="col-lg-3 col-md-6">
-                        <Link to="/" className="dz-logo d-inline-block mb-3" aria-label="DUBANING">
-                            <span>DUBA</span><span style={{ color: "#fff" }}>NING</span>
+                        <Link to="/" className="dz-logo d-inline-flex mb-3" aria-label="DUBANING">
+                            <BrandMark size="1.25em" /><span>DUBA</span><span style={{ color: "#fff" }}>NING</span>
                         </Link>
                         <p className="small mb-3" style={{ color: "#94A3B8" }}>
                             O marketplace de Moçambique. Compre e venda com segurança, pague com carteira móvel e receba em casa.
@@ -77,8 +78,8 @@ export function Footer() {
                 <div className="d-flex flex-column flex-md-row justify-content-between gap-2 small" style={{ color: "#94A3B8" }}>
                     <span>© {new Date().getFullYear()} DUBANING · Maputo, Moçambique</span>
                     <div className="d-flex gap-3">
-                        <Link to="/terms">Termos & Condições</Link>
-                        <Link to="/privacy">Privacidade</Link>
+                        <Link to="/legal/terms">Termos & Condições</Link>
+                        <Link to="/legal/privacy">Privacidade</Link>
                     </div>
                 </div>
             </div>

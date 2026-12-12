@@ -205,48 +205,6 @@ export const buildPages = (PLATFORM) => ({
             </>
         ),
     },
-    terms: {
-        title: "Termos & Condições",
-        group: "Legal",
-        intro: "Regras de utilização da plataforma DUBANING.",
-        body: (
-            <>
-                <h2>1. Âmbito</h2>
-                <p>Estes termos regulam a utilização da DUBANING por compradores e vendedores, nos termos da legislação moçambicana aplicável, incluindo a Lei das Transações Eletrónicas (Lei n.º 3/2017) e a Lei de Defesa do Consumidor (Lei n.º 22/2009).</p>
-                <h2>2. Conta</h2>
-                <p>A conta é pessoal e está associada a um número de telemóvel moçambicano. O utilizador é responsável pela confidencialidade da sua senha.</p>
-                <h2>3. Vendedores</h2>
-                <p>O vendedor garante que os produtos anunciados são legais, que a descrição é verdadeira e que tem stock. Empresas devem indicar o NUIT para emissão de faturas.</p>
-                <h2>4. Pagamentos e comissões</h2>
-                <p>Os pagamentos são processados dentro da plataforma. A DUBANING cobra uma comissão sobre vendas concluídas conforme a página <Link to="/fees">Taxas & Comissões</Link>.</p>
-                <h2>5. Produtos proibidos</h2>
-                <p>Armas, medicamentos sujeitos a receita, produtos contrafeitos, espécies protegidas e qualquer artigo cuja venda seja proibida em Moçambique.</p>
-                <h2>6. Litígios</h2>
-                <p>Reclamações seguem o processo descrito em <Link to="/buyer-protection">Proteção do Comprador</Link>. Em último caso, aplica-se a lei moçambicana e o foro da cidade de Maputo.</p>
-            </>
-        ),
-    },
-    privacy: {
-        title: "Política de Privacidade",
-        group: "Legal",
-        intro: "Como tratamos os seus dados pessoais.",
-        body: (
-            <>
-                <h2>Dados que recolhemos</h2>
-                <p>Nome, número de telemóvel, email (opcional), moradas de entrega, histórico de pedidos e mensagens trocadas no chat.</p>
-                <h2>Para que os usamos</h2>
-                <ul>
-                    <li>Processar pedidos, pagamentos e entregas.</li>
-                    <li>Permitir a comunicação entre comprador e vendedor.</li>
-                    <li>Prevenir fraude e cumprir obrigações legais e fiscais.</li>
-                </ul>
-                <h2>Partilha</h2>
-                <p>Partilhamos com o vendedor apenas o necessário para entregar o pedido (nome, telefone e morada). Não vendemos os seus dados.</p>
-                <h2>Os seus direitos</h2>
-                <p>Pode pedir acesso, correção ou eliminação dos seus dados através de <a href={`mailto:${PLATFORM.supportEmail}`}>{PLATFORM.supportEmail}</a>.</p>
-            </>
-        ),
-    },
 });
 
 export const PAGES = buildPages(PLATFORM);

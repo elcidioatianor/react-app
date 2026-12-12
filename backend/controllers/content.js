@@ -1,7 +1,7 @@
 const { Op, literal } = require('sequelize');
 const { Banner, Campaign, Product, Store } = require('../database/models');
 const { attachStats } = require('./product');
-const { getSettings, updateSettings } = require('../services/settings');
+const { getSettings, updateSettings, publicSettings } = require('../services/settings');
 const { resolveCategory } = require('../config/catalog');
 
 const live = () => {
@@ -62,7 +62,6 @@ exports.home = async (req, res) => {
     }
 };
 
-const publicSettings = (s) => ({ ...s });
 exports.settings = async (req, res) => res.json(publicSettings(await getSettings()));
 
 exports.campaign = async (req, res) => {

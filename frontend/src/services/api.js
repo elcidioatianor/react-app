@@ -57,6 +57,8 @@ xhr.interceptError(async (error, config) => {
     if (error.status === 403 && error.response?.message === 'Token CSRF inválido' && !config._csrfRetried) {
         return xhr.request(config.url, { ...config, _csrfRetried: true });
     }
+    // Acção que exige aceitar a versão em vigor de um documento legal
+    if (error.status === 428) window.dispatchEvent(new Event('legal:required'));
     const expired = error.status === 401 && error.code === errors.EACCESS_EXPIRED;
     if (!expired || config._isRefresh || config._retried) throw error;
 

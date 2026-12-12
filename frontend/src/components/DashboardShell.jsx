@@ -4,6 +4,7 @@ import { Dropdown } from "react-bootstrap";
 import { useAuthContext } from "../contexts/AuthContext";
 import { NotificationBell } from "./NotificationBell";
 import { ROLE_LABELS } from "../services/roles";
+import { BrandMark } from "./BrandMark";
 
 /**
  * Layout dos painéis (vendedor, administração, estafeta).
@@ -25,7 +26,7 @@ export function DashboardShell({ badge, nav, title, actions, notificationsLink =
         <div className={`dz-shell ${open ? "open" : ""}`}>
             <aside className="dz-shell__side" aria-label="Menu do painel">
                 <div className="dz-shell__brand">
-                    <Link to="/" className="dz-logo" style={{ fontSize: "1.5rem" }}><span>DUBA</span><span>NING</span></Link>
+                    <Link to="/" className="dz-logo" style={{ fontSize: "1.5rem" }}><BrandMark size="1.25em" /><span>DUBA</span><span>NING</span></Link>
                     <div><span className="dz-shell__badge">{badge}</span></div>
                 </div>
                 <nav className="dz-shell__nav">

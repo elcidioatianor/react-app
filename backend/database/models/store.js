@@ -75,7 +75,21 @@ module.exports = (sequelize) => {
         ownerId: {
             type: DataTypes.INTEGER,
             allowNull: false
-        }
+        },
+        // ---------- Faturação ----------
+        legalName: DataTypes.STRING(150),          // nome/denominação nas faturas
+        nuit: DataTypes.STRING(9),
+        vatRegime: { type: DataTypes.ENUM('normal', 'simplificado', 'isento'), defaultValue: 'isento' },
+        vatExemptionReason: DataTypes.STRING(200),
+        invoiceFooter: DataTypes.STRING(300),
+        acceptsQuotes: { type: DataTypes.BOOLEAN, defaultValue: true },
+        // ---------- Assistente IA (recurso pago) ----------
+        aiEnabled: { type: DataTypes.BOOLEAN, defaultValue: false },
+        aiPlanUntil: DataTypes.DATE,
+        aiTrialUsed: { type: DataTypes.BOOLEAN, defaultValue: false },
+        aiInstructions: DataTypes.TEXT,
+        // Retenção do saldo (dias após a entrega). null = regra geral `payoutDays` das Definições
+        payoutDaysOverride: { type: DataTypes.INTEGER, allowNull: true }
     }, {
         sequelize,
         modelName: 'Store',

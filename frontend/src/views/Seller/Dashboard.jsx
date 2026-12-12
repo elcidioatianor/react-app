@@ -29,7 +29,7 @@ export function SellerDashboard() {
     if (loading && !s) return <div className="text-center py-5"><span className="spinner-border text-secondary" /></div>;
     if (error) {
         // Sem loja: levar ao assistente de criação
-        if (/loja não encontrada/i.test(error)) return <Navigate to="/seller/onboarding" replace />;
+        if (/loja não encontrada/i.test(error)) return <Navigate to="/account/sell" replace />;
         return <div className="alert alert-danger">{error}</div>;
     }
 

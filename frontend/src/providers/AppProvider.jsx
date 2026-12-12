@@ -4,6 +4,7 @@ import { AuthProvider } from "./AuthProvider";
 import { ThemeProvider } from "./ThemeProvider";
 import { NotificationProvider } from "./NotificationProvider";
 import { LoadingOverlay } from "../components/LoadingOverlay";
+import { LegalGate } from "../components/LegalGate";
 
 function GlobalLoader() {
     const { loading } = useAuthContext();
@@ -24,6 +25,7 @@ export const AppProvider = ({ children }) => {
         	<AuthProvider>
             	<NotificationProvider>
                 	<GlobalLoader />
+                	<LegalGate />
                 	{children}
             	</NotificationProvider>
         	</AuthProvider>

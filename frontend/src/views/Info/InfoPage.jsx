@@ -4,6 +4,7 @@ import { Accordion } from "react-bootstrap";
 import { buildPages, NAV_GROUPS } from "./content";
 import { usePlatform } from "../../services/platform";
 import { NotFound } from "../../errors/NotFound";
+import { LEGAL_NAV } from "../../constants/legal";
 
 export function InfoPage() {
     const slug = useLocation().pathname.replace(/^\//, "");
@@ -37,6 +38,7 @@ export function InfoPage() {
                                     <NavLink key={s} to={`/${s}`}>{p.title}</NavLink>
                                 ))}
                                 {g === "Vender" && <NavLink to="/sell">Vender na DUBANING</NavLink>}
+                                {g === "Legal" && LEGAL_NAV.map(([s, t]) => <NavLink key={s} to={`/legal/${s}`}>{t}</NavLink>)}
                             </div>
                         ))}
                     </nav>

@@ -1,3 +1,4 @@
+import { ReportButton } from "../../components/ReportButton";
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useApi } from "../../hooks/useApi";
@@ -67,7 +68,7 @@ export function StorePage() {
                             {store.verified && <span className="dz-tag dz-tag--verified"><i className="bi bi-patch-check-fill"></i> Loja verificada</span>}
                             {store.type === "pme" && <span className="dz-tag" style={{ background: "#E0E7FF", color: "#3730A3" }}>Empresa</span>}
                         </div>
-                        <div className="small text-muted"><i className="bi bi-geo-alt"></i> {store.city}, {store.province} · {store.category} · Na DUBANING desde {since}</div>
+                        <div className="small text-muted"><i className="bi bi-geo-alt"></i> {store.city}, {store.province} · {store.category} · Na DUBANING desde {since} · <ReportButton targetType="store" targetId={store.id} className="btn btn-link btn-sm text-muted p-0 align-baseline" /></div>
                     </div>
                     <div className="d-flex gap-2">
                         {isOwner ? (

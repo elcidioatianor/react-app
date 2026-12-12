@@ -5,9 +5,12 @@ import { useNotification } from "../../contexts/NotificationContext";
 import { useAuthContext } from "../../contexts/AuthContext";
 import { formatCurrency } from "../../services/format";
 import { addToCart } from "../../services/cart";
+import { QuoteRequestModal } from "../../components/QuoteRequestModal";
+import { StoreAssistantButton } from "../../components/AssistantWidget";
 import { StarRating } from "../../components/StarRating";
 import { ProductCard } from "../../components/ProductCard";
 import { WishlistButton } from "../../components/WishlistButton";
+import { ReportButton } from "../../components/ReportButton";
 import { ShippingEstimate } from "../../components/ShippingEstimate";
 import { discountPercent, finalPrice, formatSold } from "../../services/product";
 import { PLACEHOLDER_IMG, categoryByName } from "../../constants/catalog";
@@ -57,6 +60,7 @@ export function ProductDetails() {
     const [newRating, setNewRating] = useState(5);
     const [newComment, setNewComment] = useState("");
     const [submitting, setSubmitting] = useState(false);
+    const [quoteOpen, setQuoteOpen] = useState(false);
 
     useEffect(() => {
         let alive = true;
@@ -140,6 +144,11 @@ export function ProductDetails() {
         } else {
             addNotification("Adicionado ao carrinho", "success");
         }
+    };
+
+    const askQuote = () => {
+        if (!isAuthenticated) return navigate("/login", { state: { from: `/product/${id}` } });
+        setQuoteOpen(true);
     };
 
     const openChat = () => {
@@ -231,6 +240,13 @@ export function ProductDetails() {
                             </button>
                             <WishlistButton productId={product.id} className="btn btn-light btn-lg border" />
                         </div>
+                        {!isOwnProduct && store.acceptsQuotes !== false && (
+                            <div className="d-flex flex-wrap align-items-center gap-2 mt-n2 mb-3 small">
+                                <button type="button" className="btn btn-sm btn-outline-secondary" onClick={askQuote}><i className="bi bi-file-earmark-text me-1"></i>Pedir cotação</button>
+                                <span className="text-muted">Compra em quantidade ou para empresa? Receba uma proposta formal da loja.</span>
+                            </div>
+                        )}
+                        {!isOwnProduct && <div className="mt-n2 mb-3"><ReportButton targetType="product" targetId={product.id} /></div>}
                         {isOwnProduct && <div className="alert alert-info small py-2">Este produto pertence à sua loja. <Link to="/seller/products">Gerir produto</Link></div>}
 
                         <div className="row g-2 small">
@@ -264,6 +280,7 @@ export function ProductDetails() {
                         </div>
                     </div>
                     <div className="d-flex gap-2">
+                        {!isOwnProduct && <StoreAssistantButton storeId={store.id} storeName={store.name} productId={product.id} className="btn btn-outline-primary btn-sm rounded-pill px-3" />}
                         {!isOwnProduct && (
                             <button className="btn btn-outline-success btn-sm rounded-pill px-3" onClick={openChat}>
                                 <i className="bi bi-chat-dots me-1"></i>Falar com o vendedor
@@ -344,6 +361,8 @@ export function ProductDetails() {
                     </div>
                 </section>
             )}
+
+            <QuoteRequestModal show={quoteOpen} onHide={() => setQuoteOpen(false)} product={product} />
 
             {/* Barra de compra fixa (mobile) */}
             <div className="dz-mobile-buybar">

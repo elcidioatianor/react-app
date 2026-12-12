@@ -72,8 +72,11 @@ exports.googleComplete = (startSession, publicUser) => async (req, res) => {
     return res.status(400).json({ message: 'O pedido expirou. Volte a entrar com o Google.' })
   }
   const { phone } = req.body
-  const role = req.body.role === 'seller' ? 'seller' : 'client'
+  // Conta nova é sempre de cliente; vender exige candidatura aprovada (KYC)
+  const role = 'client'
+  const wantsToSell = req.body.role === 'seller'
   if (!isValidMzPhone(phone)) return res.status(400).json({ message: 'Número de telemóvel moçambicano inválido.' })
+  if (req.body.acceptTerms !== true) return res.status(400).json({ code: 'TERMS_REQUIRED', message: 'Aceite os Termos e Condições e a Política de Privacidade.' })
 
   try {
     if (await User.findOne({ where: { googleId: g.sub } })) return res.status(409).json({ message: 'Esta conta Google já está registada. Entre novamente.' })
@@ -90,12 +93,13 @@ exports.googleComplete = (startSession, publicUser) => async (req, res) => {
       avatarUrl: g.picture,
       role,
     })
+    await require('../services/legal').accept(user, ['terms', 'privacy'], { context: 'signup', req }).catch((e) => console.error('[legal.signup]', e.message))
     const accessToken = await startSession(res, user)
     await notify(user.id, {
       type: 'system',
       title: `Bem-vindo à DUBANING, ${user.name.split(' ')[0]}!`,
-      body: role === 'seller' ? 'Crie a sua loja e publique o primeiro produto.' : 'A sua conta foi criada com o Google.',
-      link: role === 'seller' ? '/seller/onboarding' : '/',
+      body: wantsToSell ? 'Para vender, envie a sua candidatura: dados da loja e documento de identificação.' : 'A sua conta foi criada com o Google.',
+      link: wantsToSell ? '/account/sell' : '/',
     })
     res.status(201).json({ user: await publicUser(user), accessToken })
   } catch (err) {

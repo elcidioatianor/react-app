@@ -2,7 +2,7 @@ const { Op, fn, col } = require('sequelize');
 const { Product, Store, Review, OrderItem } = require('../database/models');
 const { CATEGORIES, resolveCategory } = require('../config/catalog');
 
-const STORE_PUBLIC_ATTRS = ['id', 'name', 'logoUrl', 'city', 'province', 'verified', 'type', 'category'];
+const STORE_PUBLIC_ATTRS = ['id', 'name', 'logoUrl', 'city', 'province', 'verified', 'type', 'category', 'acceptsQuotes'];
 
 // Agrega avaliação média, nº de avaliações e unidades vendidas para uma lista de produtos
 async function attachStats(products) {
@@ -282,5 +282,22 @@ exports.getCategories = async (req, res) => {
     } catch (error) {
         console.error('Erro ao buscar categorias:', error);
         res.status(500).json({ message: 'Erro ao buscar categorias.' });
+    }
+};
+
+// POST /products/:id/duplicate — cria uma cópia (escondida) para o vendedor editar
+exports.duplicateProduct = async (req, res) => {
+    try {
+        const store = await getOwnStore(req, res);
+        if (!store) return;
+        const original = await Product.findOne({ where: { id: req.params.id, storeId: store.id } });
+        if (!original) return res.status(404).json({ message: 'Produto não encontrado.' });
+        const { id, createdAt, updatedAt, ...data } = original.toJSON();
+        for (const k of ['rating', 'reviewCount', 'soldCount', 'views', 'sales']) delete data[k];
+        const copy = await Product.create({ ...data, name: `${original.name} (cópia)`.slice(0, 255), isActive: false, storeId: store.id });
+        res.status(201).json(copy);
+    } catch (error) {
+        console.error('Erro ao duplicar produto:', error);
+        res.status(500).json({ message: 'Erro ao duplicar produto.' });
     }
 };

@@ -52,12 +52,12 @@ export function Register() {
         e.preventDefault();
         if (!validate()) return;
         setSubmitting(true);
-        const res = await register({ name: form.name.trim(), phone: form.phone, email: form.email.trim() || undefined, password: form.password, role: form.role });
+        const res = await register({ name: form.name.trim(), phone: form.phone, email: form.email.trim() || undefined, password: form.password, role: form.role, acceptTerms: form.acceptTerms });
         setSubmitting(false);
         if (res.done) {
             addNotification("Conta criada com sucesso. Bem-vindo!", "success");
             const from = location.state?.from;
-            navigate(form.role === "seller" ? "/seller/onboarding" : (typeof from === "string" ? from : from?.pathname) || "/", { replace: true });
+            navigate(form.role === "seller" ? "/account/sell" : (typeof from === "string" ? from : from?.pathname) || "/", { replace: true });
         } else {
             setFormError(res.error);
         }
@@ -114,7 +114,7 @@ export function Register() {
                 <div className="form-check mb-4">
                     <input className={`form-check-input ${errors.acceptTerms ? "is-invalid" : ""}`} type="checkbox" id="acceptTerms" name="acceptTerms" checked={form.acceptTerms} onChange={set} />
                     <label className="form-check-label small" htmlFor="acceptTerms">
-                        Li e aceito os <Link to="/terms" target="_blank">Termos de Uso</Link> e a <Link to="/privacy" target="_blank">Política de Privacidade</Link>
+                        Li e aceito os <Link to="/legal/terms" target="_blank">Termos e Condições</Link> e a <Link to="/legal/privacy" target="_blank">Política de Privacidade</Link>
                     </label>
                     {errors.acceptTerms && <div className="invalid-feedback">{errors.acceptTerms}</div>}
                 </div>
